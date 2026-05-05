@@ -1,0 +1,7 @@
+{
+  "remote_url": "https://xi_guanguan:1064fc5a97c5a72634b76a2f10607686@gitee.com/xi_guanguan/guan-xin.git",
+  "platform": "gitee",
+  "push_whitelist": ["scripts/", "docs/", "CLAUDE.md"],
+  "branch": "master",
+  "created_at": "2026-04-06"
+}

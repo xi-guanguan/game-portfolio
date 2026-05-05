@@ -1,0 +1,488 @@
+# 迭代日志（活跃部分）
+# 归档说明：历史记录已归档到 迭代日志-归档-20260411.txt
+
+迭代 #060 | 2026-04-29 | v3.5.26 | DataOverride加载时序修复
+【摘要】
+  LoadingScreen等待DataOverride云端数据就绪再切换TitleScreen
+【详细变更】
+  1. BUG-77修复 — LoadingScreen切换条件增加 DataOverride.IsLoaded() 检查，
+     防止clientScore异步回调未返回时TitleScreen读到UIEditOverlay默认值
+     导致菜单/logo位置偏移（首次加载偶发，刷新后正常）
+【修改文件】
+  - scripts/screens/LoadingScreen.lua (require DataOverride + IsLoaded门控)
+
+迭代 #059 | 2026-04-29 | v3.5.25 | 三项BUG修复
+【摘要】
+  logo云端覆盖恢复 + ScreenManager快切修复 + 菜单transformOrigin修正
+【详细变更】
+  1. logo translateY 恢复云端覆盖读取 — 撤销v3.5.24中错误的硬编码0，恢复
+     UIEditOverlay.GetProp("title_logo", "translateY", 0) 读取云端值
+  2. ScreenManager 快切修复 — DoSwitch() 新增 currentName_ = name，
+     解决图鉴→标题快速切换时 DoDeferredCreate 因名称匹配跳过的竞争问题
+  3. 菜单 transformOrigin 修正 — "left bottom"→"bottom-left"，
+     修复竖屏/小屏时菜单底部截断（UI库只支持连字符格式，CSS空格格式静默回退center）
+【修改文件】
+  - scripts/screens/TitleScreen.lua (logo translateY + transformOrigin)
+  - scripts/core/ScreenManager.lua (DoSwitch currentName_)
+
+  改5(盘面品阶边框)、改7(调音旦结构)、改8(金碎消融+限一次)、改9(卡牌描述修复)
+  B6补丁(余韵/休止路由二次修正)
+
+【详细变更】
+  改 5 — 盘面图标品阶花纹边框 (TwelveToneDiskWidget.lua)
+    - 合并 SkillData.TIER_COLOR + InstrumentData.TIER_COLOR → TIER_BORDER_COLORS
+    - NanoVG 绘制：品阶色描边(替代统一金色) + 外发光(高品阶) + keynote双线内框 + 四角三角装饰
+    - icon entry 新增 tier 字段传递品阶信息
+
+  改 7 — 调音按钮旦字结构修复 (ShopScreen.lua)
+    - 下层矩形条改用 keyword_tag_keynote 图片作为绝对定位背景层
+    - marginTop=-4 实现上下圆矩重叠的"旦"字视觉
+
+  改 8 — 金碎消融动画 + 每店调音限一次 (ShopScreen.lua)
+    - 新增 tunedThisShop_ 标记，调音完成后设 true，离开商店重置
+    - PlayTuneDissolveEffect(): 14 颗金色粒子从按钮中心飞散 + 中心闪光环
+    - DisableTuneButton(): 按钮淡至 0.35 opacity，价格标签改为 ✓
+
+  改 9 — 卡牌描述视觉修复 (SkillCardWidget.lua)
+    - 恢复 reward preset 旧尺寸(iconSize 64, padding h22/top32/bottom28, descWidth 150)
+    - renderKeywordText 重写：多 Label flex-row → 单个 UI.RichText + <color> 内联标签
+    - 品阶标签 padding/borderRadius 恢复
+
+【修改文件】
+  - scripts/widgets/TwelveToneDiskWidget.lua (品阶边框NanoVG绘制)
+  - scripts/widgets/SkillCardWidget.lua (RichText关键词+尺寸恢复)
+  - scripts/screens/ShopScreen.lua (旦结构+金碎消融+每店限一次)
+
+【遗留问题】
+  - 需运行时验证所有视觉效果
+  - 文件行数警告: BattleScreenV2(2460行), DrawingMachineData(2410行) 需重构
+
+#052c | 2026-04-05 | 验收反馈三项修复 | v3.4.6
+--------------------------------------------------------------------------------
+#BUG修复 #UI交互
+
+【概述】
+  用户运行时验收发现3个问题：十二律未触发、关键词换行、调音底图变形。逐一定位修复。
+
+【详细变更】
+  修复 1 — 十二律默认开启 (DevTestModal.lua)
+    - devSlotCapEnabled 默认值从 false → true
+    - UI 标签同步改为"十二律: 开启"(金色)
+    - 根因: 练习模式入口默认关闭十二律，导致18技艺全激活
+
+  修复 2 — 关键词内联显示 (SkillCardWidget.lua)
+    - keywordSuffix 分隔符从空格改为中文逗号"，"
+    - renderKeywordText 从 RichText 重写为 FSC.Label 单 Label 渲染
+    - 根因: RichText 多 segment 边界制造断行点，关键词总是另起一行
+
+  修复 3 — 调音按钮底图变形 (ShopScreen.lua)
+    - backgroundFit 从 "fill" → "cover"
+    - 根因: fill 忽略宽高比拉伸
+
+【修改文件】
+  - scripts/widgets/DevTestModal.lua (十二律默认开启)
+  - scripts/widgets/SkillCardWidget.lua (FSC.Label替代RichText+逗号分隔)
+  - scripts/screens/ShopScreen.lua (backgroundFit cover)
+
+#052d | 2026-04-06 | 验收反馈二轮修复 | v3.4.7
+#BUG修复 #UI交互
+
+  修复 1 — 十二律存档恢复覆盖 (GameRun.lua)
+    - RestoreState() 用 DeepCopy 恢复整个 state_，旧存档 enableSkillSlotCap=false 覆盖新默认值
+    - 在 RestoreState() 末尾强制 state_.enableSkillSlotCap = true
+
+  修复 2 — 卡牌文字字体错误+不换行 (SkillCardWidget.lua)
+    - FSC.Label 使用 serif 字体（FSC.RegisterBatch 注册），且不支持多行换行
+    - 改用 UI.Label（默认 sans 字体 + 自动换行），仅从 FSC 取字号
+    - 关键词保持纯文本后缀，避免 RichText 多 segment 换行问题
+
+  修复 3 — 调音按钮 keynote 底图放大 + 文本右移 (ShopScreen.lua)
+    - keynote 底图从 100%→150%（left/top -25% 居中溢出）
+    - 文字行 paddingLeft=30 右移
+
+【修改文件】
+  - scripts/core/GameRun.lua (RestoreState 末尾 force enableSkillSlotCap=true)
+  - scripts/widgets/SkillCardWidget.lua (renderKeywordText: FSC.Label→UI.Label)
+  - scripts/screens/ShopScreen.lua (keynote底图150%+文本paddingLeft30)
+
+================================================================================
+#054 | 2026-04-07 | v3.4.10 | 字号联动系统 + 技艺栏基调排序/词条修复
+================================================================================
+
+【标签】#UI交互 #BUG修复 #架构重构
+
+【概要】
+  两个会话的工作合并：
+  1) LinkFontSize 比例联动系统 + FSC.Get 云端幽灵覆盖修复 (v3.4.9)
+  2) 技艺栏基调排序与轮盘一致 + tooltip 词条后缀 (v3.4.10)
+
+【变更内容】
+  v3.4.9 — LinkFontSize 比例联动系统:
+    - FontStyleConfig.lua: 新增 fontSizeLinks_ 机制，卡牌字号以 reward 屏(210px)
+      为基准，按各屏宽度比例自动联动
+    - FSC.Get(): 对 linked key 从 baseKey 动态计算 fontSize，
+      避免 DataOverride 云端残留覆盖新默认值（BUG-71）
+    - SkillCardWidget/ShopScreen/GameRun: 移除 4 处重复字号注册
+
+  v3.4.10 — 技艺栏基调排序 + 词条显示:
+    - BattleLoadoutIcons.lua: 新增 sortKeynoteFirst() 排序函数，
+      BuildPlayerLoadoutPanel/BuildEnemyLoadoutPanel 基调优先排序，
+      与 TwelveToneDiskWidget 动画顺序一致（BUG-72a）
+    - BattleLoadoutIcons.lua: _FormatItemTooltipLines 增加
+      SkillData.GetKeywords() 调用，tooltip 描述追加词条后缀（BUG-72b）
+
+【涉及文件】
+  - scripts/core/FontStyleConfig.lua (LinkFontSize + Get 修复)
+  - scripts/widgets/SkillCardWidget.lua (移除重复字号注册)
+  - scripts/screens/ShopScreen.lua (移除重复字号注册)
+  - scripts/core/GameRun.lua (移除重复字号注册)
+  - scripts/battle/BattleLoadoutIcons.lua (sortKeynoteFirst + 词条后缀)
+
+【遗留问题】
+  - 预览验证：轮盘飞出动画与技艺栏图标位置是否对齐
+  - 预览验证：tooltip 词条显示是否正确
+  - BattleScreenV2.lua 2461 行，耦合度高不适合拆分（已多次讨论确认，不再列为待办）
+  - 十二律系统整体验收完毕（#050~#054，6轮修复），待最终预览确认
+  - 图鉴卡牌陈列（问题8）：用户确认现状可接受，不再修改
+
+================================================================================
+
+#052e | 2026-04-05 | B1 战斗技能按钮 bounce 手感修复 | v3.4.8
+#BUG修复 #UI交互
+
+  根因定位（跨 3 个会话）
+    - 误判1: bounceTimer 被 SetActionButtonsEnabled 覆盖 → 加保护机制，未解决
+    - 误判2: 按钮 disabled 状态 → 诊断日志显示 OnPointerDown 零次调用
+    - 真因: 战斗中键盘快捷键直接调用 OnActionSelected，绕过 OnPointerDown
+
+  修复方案
+    - 新增 BattleUIBuilder.TriggerSkillBounce(action, ui_) 独立函数
+    - 在 OnActionSelected 标准模式 + 钢琴模式两条成功路径调用
+    - 双击保护：OnPointerDown 先触发时跳过 TriggerSkillBounce
+    - 清理全部 BOUNCE-DBG 诊断日志（4 文件 24 行）
+
+【修改文件】
+  - scripts/battle/BattleUIBuilder.lua (TriggerSkillBounce 函数 + OnPointerDown 清理)
+  - scripts/screens/BattleScreenV2.lua (OnActionSelected 两处调用 + bounceTimer 清理)
+  - scripts/battle/BattleUIUpdater.lua (清理诊断日志)
+  - scripts/tutorial/PracticeMode.lua (清理诊断日志)
+
+================================================================================
+待办清单 | 2026-04-07 凌晨记录 | 用户 brain dump 整理
+================================================================================
+
+【十二律方向（近期优先）】
+  1. 轮盘换素材试验 — 尝试 silver/gold/全新风格，对比哪个最好看
+     - 现有素材：blue(当前)、silver、gold 三套（见 assets/image/disk_fusion_*）
+  2. 卡牌形式可点击+悬停详情 — 战斗 loadout 图标支持点击和鼠标悬停查看详情
+     - 动画结束后技艺图标变为可交互卡牌
+  3. 🐛 手机端轮盘太小 — 当前上限 340px (math.min(sh*0.55, sw*0.45, 340))，需放大
+     - 文件：TwelveToneDiskWidget.lua ~L193
+  4. 新手保护弹窗 — TuningModal 技艺槽未满时应弹确认（设计文档要求，未实现）
+  5. 设计文档状态更新 — "待实施"→"已实施"
+
+【近期待办】
+  A. 攻略博客 — 整理成 TapTap 论坛可发布的攻略帖格式
+  B. 开发日记论坛帖 — 整理 dev-diary 为论坛可发布格式
+  C. 林一版标题UI — 透明字体露出背景纹理，悬停时效果
+  D. 暂停按钮 — 战斗中暂停功能
+  E. 改上架分类 — 当前是"音乐"，考虑更合适的分类
+  F. 跟拍挑战房 — 新地图节点类型
+
+【BUG & 优化】
+  - 回响触发条件确认
+  - 效果器踏板禁用时攻击技能未变灰
+  - 渐强数值太高
+  - 幽灵风格50%损失一音 — 文字显示在对面（应在己方）
+  - 增加层数到21层 + 房间概率调整
+
+【新版本规划（远期）】
+  - 血条UI、宣发、字体、导航标记、乐队成员、新地图
+  - 难度层级、小怪脸谱化、负面事件、帧动画特效
+  - 虚拟主播联动、排行榜、广告策略
+
+【已决定不做】
+  - ❌ 图鉴卡牌陈列 — 用户确认现状可接受
+  - ❌ BattleScreenV2 重构 — 耦合度高，多次讨论确认不拆
+
+================================================================================
+
+#053 | 2026-04-08 | 杀戮尖塔风格技艺大卡详情系统 | v3.5.0
+#UI交互 #技艺乐器
+
+  概述
+    完整实现杀戮尖塔风格的卡牌交互系统: 右键/长按/点击查看技艺大卡详情弹窗，
+    含关键词着色、游戏术语释义、参数展示。全部 5 个场景统一接入。
+
+  Step 1: 关键词词典扩展
+    - SkillData.GameTermDict: 新增 14 个游戏术语(音/奏/鸣/静/蓄力/护盾/跟拍等)
+    - SkillData.GAME_TERM_COLOR = {100,200,255} (青色，区别于技艺属性橙色)
+    - SkillData.LookupTerm(word): 统一查询 KeywordDict + GameTermDict
+
+  Step 2: SkillDetailModal 大卡详情弹窗 (新文件 509行)
+    - 全屏 Modal + ScrollView，居中大卡(300×480)
+    - 卡面: 图标/名称/品阶/描述(关键词着色)/详情/参数键值对
+    - 底部: 自动提取术语条目(技艺属性橙色 + 游戏术语青色)
+    - API: Open(skill, opts) / Close() / IsOpen()
+
+  Step 3: SkillCardWidget.onInspect (新增回调)
+    - PC: onPointerDown + IsSecondaryButton() 检测右键
+    - 移动端: onLongPress 检测长按(500ms)
+    - 竖向+横向布局均支持，与 onClick 互不冲突
+
+  Step 4: 全场景接入
+    - 战斗 loadout 图标: 点击→FreezeBattle+大卡 (BattleLoadoutIcons.SetOnSkillInspect)
+    - EncyclopediaModal: codex_card 点击→大卡
+    - CodexScreen: 已解锁 codex_card 点击→大卡
+    - RewardScreen: 右键/长按→大卡(左键保留选卡)
+    - ShopScreen: 右键/长按→大卡
+
+【修改文件】
+  - scripts/data/SkillData.lua (GameTermDict/GAME_TERM_COLOR/LookupTerm)
+  - scripts/widgets/SkillDetailModal.lua (新文件)
+  - scripts/widgets/SkillCardWidget.lua (onInspect 右键+长按)
+  - scripts/battle/BattleLoadoutIcons.lua (SetOnSkillInspect/onClick)
+  - scripts/screens/BattleScreenV2.lua (ShowSkillDetail/FreezeBattle)
+  - scripts/widgets/EncyclopediaModal.lua (onClick→大卡)
+  - scripts/screens/CodexScreen.lua (onClick→大卡)
+  - scripts/screens/RewardScreen.lua (onInspect→大卡)
+  - scripts/screens/ShopScreen.lua (onInspect→大卡)
+  - scripts/core/Version.lua (3.4.0→3.5.0)
+
+================================================================================
+
+── 迭代 #055 ── 2026-04-08 ── 技艺大卡悬浮浮窗 v2 + 卡牌 hover 效果 ──
+
+#055 | 2026-04-08 | v3.5.0 | SkillDetailModal v2 + hover float | #UI交互
+================================================================================
+
+【标签】#UI交互
+
+【概要】
+  根据用户反馈重新设计技艺大卡详情展示：
+  1) SkillDetailModal v2：去掉 Modal 窗口，改为全屏半透明遮罩 + 原始卡牌等比放大 + 左右术语面板
+  2) ShopScreen 交互改为 onClick（商店有独立购买按钮，不需要右键/长按）
+  3) SkillCardWidget 内置 hover 悬浮效果
+
+【变更内容】
+  SkillDetailModal v2 (重写):
+    - 移除 UI.Modal 包裹，改用 UI.PushOverlay/PopOverlay 全屏悬浮
+    - 卡牌改为 SkillCardWidget.Create(skill, { mode = "reward" }) + scale 等比放大
+      桌面端 1.5x，手机端 1.3x（用户要求"整个卡等比例放大，不要拉伸"）
+    - 术语释义面板从底部改为左右两列交替分布（用户要求"像图二一样在左右"）
+    - 手机端回退为纵向布局（卡牌 + 下方术语）
+    - 点击遮罩任意位置关闭（无标题栏、无关闭按钮、无返回按钮）
+    - 删除 createDetailCard/createParamsPanel 等自定义卡牌构建代码（~200行）
+    - API 不变：Open(skill, opts) / Close() / IsOpen()
+
+  ShopScreen 交互调整:
+    - onInspect → onClick：商店卡牌点击卡面即打开大卡详情
+    - 购买按钮独立处理点击，不受卡面 onClick 影响
+
+  SkillCardWidget hover 悬浮效果:
+    - 竖向卡（reward/shop/codex_card）：onPointerEnter → translateY=-8 + scale=1.05
+    - 横向卡（codex/tuning/compact）：onPointerEnter → translateY=-4
+    - transition 0.15s easeOut 平滑过渡
+    - 仅在有 onClick/onInspect 回调且未 dimmed 时启用
+
+【涉及文件】
+  - scripts/widgets/SkillDetailModal.lua (v2 重写)
+  - scripts/widgets/SkillCardWidget.lua (hover 悬浮效果)
+  - scripts/screens/ShopScreen.lua (onInspect→onClick)
+
+================================================================================
+
+── 迭代 #056 ── 2026-04-09 ── SkillDetailModal v2.1 图层修复 + 美化 + 动效 ──
+
+#056 | 2026-04-09 | v3.5.1 | detail-modal z-index fix + DMPanel + anim | #BUG修复 #UI美化
+================================================================================
+
+【标签】#BUG修复 #UI美化
+
+【概要】
+  修复乐录(EncyclopediaModal)内点击卡牌不显示大卡的图层遮挡问题，
+  同时用 DMPanel 美化术语浮窗 UI，并添加入场动画和音效。
+
+【变更内容】
+  1) 图层修复 — QueueOverlay 渲染:
+    - 根因：Modal.Render 使用 UI.QueueOverlay() 延迟渲染，SkillDetailModal 的
+      overlay 作为 root 普通子节点在正常树阶段渲染，视觉上被 Modal 遮挡
+    - 修复：override overlay_.Render，内部也调用 UI.QueueOverlay()，确保在
+      Modal 之后渲染；配合 CustomRenderChildren 阻止子树在正常阶段重复渲染
+
+  2) DMPanel 术语面板美化:
+    - 术语条目：DMData.styled("panel") + 根据术语颜色自适应 hue
+    - 术语名称徽章：DMData.styled("badge") + 高亮色调
+    - 左右术语容器：DMData.styled("panel_dark", "glass") 毛玻璃效果
+    - 新增 rgbToHue() 工具函数，将术语 RGB 颜色转为 DM 色相值
+
+  3) 入场动画 + 音效:
+    - contentWidget：scale 0.85→1.0 + opacity 0→1（0.25s easeOut）
+    - overlay 背景：opacity 0→1（0.2s easeOut）
+    - 通过 one-shot Update 回调在下一帧触发动画（UI 无 NextTick API）
+    - 音效：AudioManager.PlaySFX("audio/screen_whoosh.ogg", 0.5)
+
+【涉及文件】
+  - scripts/widgets/SkillDetailModal.lua (QueueOverlay渲染+DMPanel+动画+音效)
+
+================================================================================
+
+================================================================================
+日期: 2026-04-13
+版本: v3.5.1
+================================================================================
+
+【标签】#skill重构 #BUG修复
+
+【概要】
+  补全 dev-flow-manager 的 CLAUDE.md 文件名检查修复，更新重构验收报告。
+  分析唐三藏跨项目测试结果，确认 skill 系统跨项目部署的局限性。
+
+【变更内容】
+  1) dev-flow-manager SKILL.md 修复补全:
+    - 日常调优档步骤 4：新增 CLAUDE.md 文件名+行数检查（原来只查行数）
+    - §A 交叉分析要点：新增文件名检查为首条（非 CLAUDE.md = 平台不加载 = 主动型 skill 全部失效）
+    - 此前只修了§D（生成流程），诊断流程漏了
+
+  2) 重构验收报告更新:
+    - ⚠️#2 判定更新为"已修复（完整），待复测"
+    - 记录修复补全的 commit
+
+  3) 跨项目测试分析:
+    - 唐三藏再次测试"管家看看"——管家触发了但没按新规则检查文件名
+    - 根因：SKILL.md 是"软指令"，AI 执行有概率性
+    - 结论：架构设计正确，跨项目一键部署受限于 AI 指令遵循率
+
+【涉及文件】
+  - .claude/skills/dev-flow-manager/SKILL.md (诊断流程+交叉分析补全)
+  - docs/重构验收报告.md (状态更新)
+
+================================================================================
+日期: 2026-04-18
+版本: v3.5.1
+================================================================================
+
+【标签】#BUG修复 #数值平衡 #技艺乐器
+
+【概要】
+  快攻轮修复 B4+B5：斩杀文案统一用词 + 回响技艺触发条件扩展。
+
+【变更内容】
+  B4 — 斩杀文案用词统一（怪物→对手）:
+    - 绝响(deathknell) description/detail: "击杀怪物" → "击杀对手"
+    - 竖笛(recorder) description/detail: "击败怪物" → "击败对手"
+    - 游戏内不存在"怪物"，对手更符合校园歌唱赛语境
+
+  B5 — 回响(echo) 触发从奏扩展到奏/鸣:
+    - SkillData: description/detail 更新说明"奏(轻击)或鸣(重击)"
+    - DamageDefenseCalc: 触发条件 ATTACK_SMALL → (ATTACK_SMALL or ATTACK_BIG)
+    - SIPreviewCalculator: 同步更新预览计算触发条件
+    - 注：EnemySIEngine 敌方侧暂未改动（敌方平衡独立）
+
+【涉及文件】
+  - scripts/data/SkillData.lua (回响+绝响描述)
+  - scripts/data/InstrumentData.lua (竖笛描述)
+  - scripts/battle/DamageDefenseCalc.lua (回响触发条件)
+  - scripts/battle/SIPreviewCalculator.lua (回响预览条件)
+
+
+================================================================================
+【v3.5.2】2026-04-18  快攻轮 B2+B3
+================================================================================
+  快攻轮修复 B2+B3：渐强触发间隔调低 + 节拍链改为叠奏独立判定。
+
+【变更内容】
+  B2 — 渐强(crescendo) 每2回合改为每3回合+1攻:
+    - SkillData: roundsRequired.value 2→3，description/detail 同步
+    - SkillInstrumentEngine: 玩家侧 fallback `or 2` → `or 3`
+    - EnemySIEngine: 修复敌方侧原来每回合无条件+1的BUG，改为正确的3回合计数器逻辑
+    - EnemyLoadoutGenerator: 注释更新
+    - docs/数值总览.md、技艺与乐器设计文档.txt: 全部同步更新
+
+  B3 — 节拍链(beat_chain) 改为50%概率叠奏独立判定:
+    - 新规则：每次跟拍成功时，50%+1攻/50%+1防(随机选一)，跟拍失败重置；叠奏：每多一层额外多一次独立50%判定
+    - SkillData: description/detail 更新，叠加规则说明改为"每层独立50%"
+    - EnemySIEngine: 修复敌方侧原来一次50%判定+全stk量的BUG → 改为per-stack for循环独立判定
+    - SkillInstrumentEngine: 玩家侧逻辑已正确，无需改动
+    - EnemyLoadoutGenerator: 注释更新
+    - docs/数值总览.md、技艺与乐器设计文档.txt: 全部同步更新
+
+【涉及文件】
+  - scripts/data/SkillData.lua (渐强+节拍链描述与params)
+  - scripts/battle/SkillInstrumentEngine.lua (渐强 fallback)
+  - scripts/battle/EnemySIEngine.lua (渐强计数器修复+节拍链per-stack修复)
+  - scripts/battle/EnemyLoadoutGenerator.lua (注释)
+  - docs/游戏设计/数值总览.md
+  - docs/游戏设计/技艺与乐器设计文档.txt
+
+
+================================================================================
+【v3.5.2 补丁】2026-04-18  B3修正：节拍链双重50%
+================================================================================
+  补充修正B3：节拍链每层由"一次50%判定攻/防"改为"两次独立50%判定"。
+
+【设计说明】
+  原理解有误：B3本意是在判断+攻/+防之前，先有50%几率判断本层是否生效。
+  即每层：50%触发 × 50%随机选攻/防 = 25%加攻 / 25%加防 / 50%不加。
+  单层期望收益从1.0降至0.5，叠奏机制的价值更突出。
+
+【变更内容】
+  - SkillInstrumentEngine: 玩家侧每层加内层50%触发判定
+  - EnemySIEngine: 敌方侧同步，每层先50%触发再50%攻/防
+  - SkillData: description/detail 更新说明"双重50%判定"
+  - EnemyLoadoutGenerator: 注释更新
+  - docs/数值总览.md: 两处更新
+  - docs/技艺与乐器设计文档.txt: 快速参考、详细设计、汇总表三处更新
+
+
+================================================================================
+【v3.5.2 补丁2】2026-04-18  B6 战斗log交叉显示侧全面修复
+================================================================================
+  彻查并修复所有技艺乐器在战斗log三区(左玩家/右敌方/中状态)显示侧错误的问题。
+
+【根因】
+  classifyFeedbackPart() 用 part:find("敌") 检测敌方文本，但"无敌"含"敌"字，
+  导致玩家的幽灵风格免疫提示被误路由到右侧(敌方)显示。
+
+  同时有3条 enemy_* i18n key 缺少"敌方"前缀，无法被敌方关键词匹配，
+  落入 status 区或玩家区显示。
+
+  另有5种玩家专属效果（余韵/休止/安可/绝响/双颈吉他）无玩家侧关键词，
+  也落入 status 区。
+
+【变更内容】
+  BattleScreenV2.lua — classifyFeedbackPart:
+    - 敌方匹配：part:find("敌") → part:find("敌方")，精确匹配避免"无敌"误判
+    - 玩家关键词新增：幽灵/双颈/绝响/余韵/休止/安可
+
+  zh.json — 3条敌方文本补加"敌方"前缀:
+    - battle.enemy_blocked:      "防御成功!" → "敌方防御成功!"
+    - battle.enemy_snare_drum:   "军鼓! 追击蓄势!" → "敌方军鼓! 追击蓄势!"
+    - battle.enemy_fermata_heal: "延音! 回复{amount}HP!" → "敌方延音! 回复{amount}HP!"
+
+【涉及文件】
+  - scripts/screens/BattleScreenV2.lua (classifyFeedbackPart 修复)
+  - scripts/i18n/zh.json (3条enemy文本加敌方前缀)
+
+【追加修复 — showFeedback side 参数化】
+  发现"铃鼓! 敌方意图暴露!"含"敌方"二字但属于玩家技能，被误路由到敌方侧。
+  根本修复：showFeedback(text, side) 新增可选 side 参数，调用方明确知道侧别时
+  直接传入，跳过关键词猜测。混合 fb 表（玩家+敌方效果混排）仍走关键词兜底。
+  - showFeedback(text, side) + fx_.showFeedback 透传 side
+  - BattleScreenV2: 铃鼓揭示 → "player"（含"敌方"字但是玩家技能）
+  - BattleResolver: 胜利+安可反馈 → "player"（全部玩家侧）
+
+【B6 补丁3 — 余韵/休止路由二次修正】2026-04-18
+  用户验证时发现"余韵+X"没有在敌方侧出现。排查发现：
+  battle.echo_heal / battle.rest_heal 两个 key 实际上只在 ResolveEnemyAction
+  （敌方蓄力钩子）中被使用，从未在玩家上下文发出。
+  
+  初次修复误将"余韵"/"休止"加入玩家关键词 → 敌方蓄力回血文本路由到玩家左侧（错误）。
+  实际应使用已有的 enemy_echo_heal / enemy_rest_heal（zh.json 中已含"敌方"前缀）。
+
+  修复：
+  - BattleResolver.lua ResolveEnemyAction:
+      T("battle.echo_heal", ...) → T("battle.enemy_echo_heal", ...)
+      T("battle.rest_heal", ...) → T("battle.enemy_rest_heal", ...)
+  - BattleScreenV2.lua classifyFeedbackPart: 移除"余韵"/"休止"玩家关键词
+

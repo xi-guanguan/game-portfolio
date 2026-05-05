@@ -1,0 +1,406 @@
+================================================================================
+              节拍前夜 - 游戏文本对照表
+================================================================================
+
+文本文件位置: docs/zh.json
+修改方式: 直接编辑 zh.json 中对应 key 的 value, 无需改代码, 下次运行自动生效
+注意: key 不要改, 只改冒号后面的中文内容; {xxx} 是变量占位符, 保留不要删
+
+================================================================================
+                   通用词汇
+================================================================================
+
+  【品阶名称】
+  tier.beginner         入门
+  tier.advanced         进阶
+  tier.expert           专精
+  tier.starter          初始
+  tier.common           普通
+  tier.tuned            调校
+  tier.custom           定制
+  tier.legendary        典藏
+
+  【地图节点类型】
+  node.battle           普通
+  node.elite            精英
+  node.rest             录音房
+  node.shop             商店
+  node.encounter        奇遇
+  node.boss             决赛
+
+  【四个动作名】
+  action.charge         蓄
+  action.attack_small   奏
+  action.attack_big     鸣
+  action.defend         静
+
+  【公共按钮】
+  ui.close              关闭
+  ui.back               返回
+  ui.cancel             取消
+  ui.confirm            确定
+  ui.understood         知道了
+  ui.continue           继续
+  ui.stack_info         (已有x{count})
+
+================================================================================
+                   标题屏幕
+================================================================================
+
+  title.btn_start           🎵 开始比赛
+  title.btn_continue        🎵 继续比赛
+  title.btn_start_new       ✨ 开始新比赛
+  title.btn_abandon         ❌ 弃赛
+  title.btn_rules           📖 游戏规则
+  title.btn_codex           📚 图鉴
+  title.btn_career          🏆 比赛生涯
+
+  title.save_load_failed        存档读取失败
+  title.network_error           !! 网络异常 !!
+  title.cloud_save_error        云端存档读取失败，可能是网络不稳定。
+  title.cloud_save_hint         建议先检查网络后重试，避免丢失进度。
+  title.retry_load              重试读取
+  title.delete_restart          删除并重开
+  title.confirm_delete_title    确认删除存档？
+  title.confirm_delete_body     此操作将删除所有游戏进度，\n且无法恢复。确定继续？
+  title.confirm_delete          确认删除
+
+  title.overwrite_title         覆盖存档
+  title.overwrite_body          当前有未完成的比赛，\n开始新比赛将覆盖存档。
+  title.overwrite_confirm       确定要放弃当前比赛吗？
+
+  title.landscape_title         操作提示
+  title.landscape_heading       建议将设备横屏游玩
+  title.landscape_body          本游戏在横屏模式下体验更佳。\n同时可在右上角设置中调节 UI 缩放以获得最舒适的显示效果。
+
+  title.update_title            发现新版本
+  title.update_detected         检测到新版本 v{version}
+  title.update_hint             当前版本 v{current}\n请刷新页面以获取最新版本
+  title.version_update_label    v{current} (有新版本 v{latest})
+
+================================================================================
+                   地图屏幕
+================================================================================
+
+  map.nav_label             🧭 导航
+  map.match_day             比赛日已到!
+  map.countdown             距离比赛日 {days} 天
+  map.victory_title         🏆 恭喜通关!
+  map.victory_desc          你赢得了校园歌唱赛冠军!
+  map.victory_hint          可查看本局 build 后再返回标题
+  map.return_title          返回标题
+  map.victory_message       🏆 恭喜通关! 你赢得了校园歌唱赛冠军!
+
+================================================================================
+                   商店
+================================================================================
+
+  shop.title                🏪 乐器店
+  shop.flavor               路过校门口的乐器店，老板是个懂行的退休乐手
+  shop.buy                  购买
+  shop.skill_section        🎵 技艺
+  shop.instrument_section   🎸 乐器
+  shop.leave                离开商店
+
+================================================================================
+                   录音房 (休息站)
+================================================================================
+
+  rest.title                🎹 录音房
+  rest.flavor               找到了一间空的录音房，可以休息一下，或者加练...
+  rest.btn_rest             🛌 休息
+  rest.rest_preview         HP上限+12, 回复20%({heal}) ({hp}/{maxHp}→{newHp}/{newMaxHp})
+  rest.btn_practice         🎹 练习
+  rest.practice_preview     随机技艺+基本功(攻+2或防+2) (攻{atk}/防{def})
+  rest.result_rest          🎵 休息一下...
+  rest.result_heal          最大HP+12，恢复+{heal}HP
+  rest.result_hp            节奏感(HP): {hp}/{maxHp}
+  rest.result_practice      🎶 加练中...
+  rest.result_skill         习得技艺: {name}
+  rest.fund_atk             攻击+2
+  rest.fund_def             防御+2
+  rest.fund_label           基本功·{label}
+  rest.fund_stats           基本功: 攻+{atk} 防+{def}
+
+================================================================================
+                   奖励屏幕
+================================================================================
+
+  reward.victory_spar       🎶 切磋胜利!
+  reward.victory            🎉 胜利!
+  reward.subtitle_spar      赢得了与 {name} 的切磋
+  reward.subtitle_defeat    击败了 {name}
+  reward.gold               获得 {gold} 金币
+  reward.recorder_bonus     (竖笛+{amount})
+  reward.recorder_extra     (竖笛额外+{amount})
+  reward.spar_bonus         (+切磋奖励{amount})
+  reward.encore_heal        安可回复 +{heal} 节奏感(HP)
+  reward.instrument_found   🎸 发现乐器!
+  reward.discard            舍弃
+  reward.skill_pick_title   选择一项技艺奖励:
+  reward.skip               跳过 (不选)
+  reward.skill_acquired     习得: {name}
+  reward.skill_maxed        {name} 已满级!
+  reward.no_skills          没有新的技艺可供选择
+  reward.tutorial_victory   🎉 练习胜利!
+  reward.tutorial_subtitle  成功完成了与音乐老师的教学切磋
+  reward.tutorial_instrument  🎸 你的乐器
+
+================================================================================
+                   比赛生涯
+================================================================================
+
+  career.title              比赛生涯
+  career.loading            生涯数据加载中...
+  career.no_records         暂无比赛记录
+  career.recent_title       最近战绩
+  career.total_runs         总比赛
+  career.wins               通关
+  career.losses             淘汰
+  career.abandons           弃赛
+  career.win_rate           胜率
+  career.best_layer         最远层数
+  career.total_enemies      总击败敌人
+  career.runs_unit          {count} 场
+  career.layer_format       第{layer}层
+  career.build_format       {skills}技艺 / {relics}乐器
+  career.build_short        {skills}技/{relics}器
+  career.records_count      {count}条 >
+
+================================================================================
+                   暂停菜单
+================================================================================
+
+  pause.title               暂停
+  pause.game_paused         游戏已暂停
+  pause.resume              继续游戏
+  pause.save_quit           保存并退出
+  pause.abandon             弃赛
+  pause.volume              音量设置
+  pause.display             显示设置
+  pause.perf_monitor        性能监控
+  pause.perf_hint           显示FPS等性能指标
+  pause.scale_hint          缩放调节后新界面生效
+  pause.controls            操作设置
+  pause.swap_hands          交换左右手
+  pause.swap_hint           默认左手跟拍、右手选技能
+  pause.battle_hint         调节后新战斗生效
+  pause.confirm_save        确认保存
+  pause.reset_default       恢复默认
+  pause.keybind_hint        点击按键框→按新键→确认保存, Esc取消
+  pause.seed                种子: {seed}
+  pause.key_space           空格
+  pause.key_enter           回车
+  pause.key_listening       按键...
+  pause.vol_master          主音量
+  pause.vol_music           音乐
+  pause.vol_sfx             音效
+  pause.ui_scale            UI缩放
+  pause.rhythm_size         跟拍大小
+  pause.skill_size          技能大小
+  pause.action_rhythm       跟拍
+  pause.action_charge       音
+  pause.action_defend       防
+  pause.action_attack_small 奏
+  pause.action_attack_big   鸣
+
+================================================================================
+                   导航栏 / 加载
+================================================================================
+
+  nav.title                 🧭 地图导航
+
+  loading.tip               正在加载资源...
+  loading.timeout           网络似乎不太顺畅，请检查网络后点击重试
+  loading.done              加载完成！
+  loading.retry             点击重试
+  loading.fallback_title    Loading...
+
+================================================================================
+                   战斗界面
+================================================================================
+
+  battle_ui.rhythm_tap          跟拍
+  battle_ui.charge_desc         音：蓄力+1
+  battle_ui.attack_small_desc   奏：需1 {base}+{bonus}×0
+  battle_ui.attack_big_desc     鸣：需2 {base}+{bonus}×0
+  battle_ui.defend_desc         静：获得护盾
+  battle_ui.player_name         白川泠
+  battle_ui.enemy_intent_unknown  敌方意图未知...
+  battle_ui.round_label         第 {round} 回合
+  battle_ui.wait_start          等待开始...
+  battle_ui.phase_prep          准备
+
+================================================================================
+                   战斗暂停
+================================================================================
+
+  battle_pause.restart          重新开始
+  battle_pause.retreat          暂避锋芒
+  battle_pause.retreat_confirm  您确定回到标题页面吗？
+  battle_pause.retreat_warning  您损失的节奏感(HP)将不会恢复！
+  battle_pause.confirm_leave    确认离开
+
+================================================================================
+                   战斗反馈 (玩家侧)
+================================================================================
+
+  battle.deal_damage            造成 {dmg} 伤害!
+  battle.shield_gain            护盾+{amount}
+  battle.charge_gain            蓄力+{amount}
+  battle.shield_absorb_leak     护盾吸收{absorbed}! 穿透{leak}!
+  battle.shield_absorb_full     护盾完全吸收! (-{absorbed})
+  battle.player_blocked         被防御!
+  battle.free_attack            免耗!
+  battle.free_attack_long       跳音! 免耗蓄力!
+  battle.double_neck            双颈吉他! 双倍行动!
+  battle.double_neck_negative   双颈吉他! 受伤x1.5!
+  battle.synth_steal            合成器偷取蓄力!
+  battle.mic_steal              话筒偷取蓄力!
+  battle.deathblow_protect      致命一击! 免疫{dmg}伤害!
+  battle.ghost_style_block      幽灵风格! 无敌! 免疫{dmg}伤害!
+  battle.deathknell_gain        绝响! 节奏感(HP)上限+{amount}!
+  battle.echo_heal              余韵+{amount}
+  battle.rest_heal              休止+{amount}
+
+  battle.timeout_prefix         超时! 
+  battle.rhythm_fail_prefix     跟拍失败! 
+  battle.both_no_action         双方均未行动!
+
+================================================================================
+                   战斗反馈 (敌方侧)
+================================================================================
+
+  battle.enemy_rhythm_fail          敌方跟拍失败!
+  battle.enemy_rhythm_fail_intent   敌方跟拍失败! 行动无效!
+  battle.enemy_also_rhythm_fail     敌方也跟拍失败!
+  battle.enemy_deal_damage          敌方{action} 造成 {dmg} 伤害!
+  battle.enemy_blocked              防御成功!
+  battle.enemy_defend               敌方防御(护盾{amount})
+  battle.enemy_charge_gain          敌方蓄力+{amount}
+  battle.enemy_defending            敌方防御中...
+  battle.enemy_no_charge_fallback   敌方无蓄力,改为蓄力
+  battle.enemy_low_charge_fallback  敌方蓄力不足,改为蓄力
+  battle.enemy_double_neck          敌方双颈! 双倍行动!
+  battle.enemy_double_neck_neg      敌方双颈! 你的伤害x1.5!
+  battle.enemy_ghost_style_block    敌方幽灵风格! 无敌! 免疫{dmg}伤害!
+  battle.enemy_effects_pedal        效果器! 攻击被封!
+  battle.enemy_snare_drum           军鼓! 追击蓄势!
+  battle.enemy_free_attack          敌方免耗!
+  battle.enemy_distortion           敌方破音! 无视防御!
+  battle.enemy_synth_steal          敌方合成器偷蓄力!
+  battle.enemy_fermata_heal         延音! 回复{amount}HP!
+  battle.enemy_echo_heal            敌方余韵回复{amount}
+  battle.enemy_rest_heal            敌方休止回复{amount}
+  battle.enemy_charge_preserved     敌方蓄力保留!
+  battle.enemy_counter_dmg          敌方反弹{dmg}!
+  battle.enemy_defend_heal          敌方防御回复{amount}
+  battle.enemy_steal_charge         敌方偷蓄力{amount}!
+  battle.enemy_guitar_heal          敌方木吉他回复{amount}
+
+================================================================================
+                   战斗结果
+================================================================================
+
+  battle.victory_phase          胜利!
+  battle.defeat_phase           淘汰...
+  battle.victory_feedback       胜利!
+  battle.defeat_feedback        被淘汰了...
+  battle.encore_heal            安可回复+{amount}节奏感(HP)
+
+================================================================================
+                   教学对话
+================================================================================
+
+  tutorial.speaker              音乐老师
+  tutorial.rhythm               看到节拍了吗？跟着节奏点击屏幕或按空格键，3拍中命中越多越好！
+  tutorial.rhythm_encourage     没关系，继续试试！跟着节拍点就好~
+  tutorial.rhythm_skip          节奏不用急着掌握，先学后面的吧！
+  tutorial.action               跟拍通过了！现在第4拍要选技能。先选「蓄」积攒能量吧！
+  tutorial.action_wrong         ~~下回合再试试选「蓄」吧！
+  tutorial.charge_done          有了蓄力就可以攻击了。这回合试试选「奏」吧！
+  tutorial.attack               「奏」会消耗1蓄力造成伤害。继续蓄力到2，就能用更强的「鸣」！
+  tutorial.ming                 蓄力已经有两格了！试试「鸣」吧——消耗两格蓄力发动强力一击！
+  tutorial.ming_force           蓄力有很多哦！这次一定要用「鸣」哦，体验一发强攻的威力！
+  tutorial.kill                 干得好！你已经掌握了基本战斗技巧！
+  tutorial.pre_execute          糟糕，BGM结束了！这时候你会丧失节奏感——所以要尽量在BGM结束前击败对手哦！
+  tutorial.hint_charge          教学提示：请选择「蓄」
+  tutorial.hint_attack_small    教学提示：请选择「奏」
+  tutorial.hint_attack_big      教学提示：请选择「鸣」
+
+================================================================================
+                   战前对话（首次）
+================================================================================
+
+  tutorial.teacher_name         音乐老师
+  tutorial.hero_name            白川泠
+
+  tutorial.pre_first_1          你就是白川泠吧？我是学校轻音部的指导老师，也是这次校园歌唱赛的裁判之一~
+  tutorial.pre_first_2          老师好！我是第一次参加歌唱赛，有点紧张……
+  tutorial.pre_first_3          不用紧张，这次比赛是以乐队对战的形式进行，比的不只是唱功，还有节奏和策略的配合~
+  tutorial.pre_first_4          简单说，就是跟着节奏跟拍，再选技能和对手博弈，赢下每一场对战就能拿到冠军啦。
+  tutorial.pre_first_5          看你是第一次来，需要我教一遍你怎么打比赛吗？
+  tutorial.pre_first_yes        是，麻烦老师了（选项按钮）
+  tutorial.pre_first_yes_reply  真乖，那我们去舞台那边，我陪你练一局，边打边教你~
+  tutorial.pre_first_no         不用啦，我自己试试（选项按钮）
+  tutorial.pre_first_no_reply   挺有自信的嘛~那我就不啰嗦啦，祝你比赛顺利！
+
+================================================================================
+                   战前对话（再次）
+================================================================================
+
+  tutorial.pre_return_1           泠，又来参加比赛啦~上次的表现还不错哦。
+  tutorial.pre_return_2           需要我再教一遍怎么打比赛吗？
+  tutorial.pre_return_yes         是，复习一下（选项按钮）
+  tutorial.pre_return_yes_reply   好的，那我们再来一局练习赛吧~
+  tutorial.pre_return_no          不用啦，直接开始（选项按钮）
+  tutorial.pre_return_no_reply    好嘞，那就祝你这次比赛顺利啦！
+
+================================================================================
+                   教学战后奖励对话
+================================================================================
+
+  tutorial.reward_1             不错嘛！你已经掌握了基本战斗技巧。
+  tutorial.reward_2             拿着这把老师送的电吉他吧——它能让你的跟拍容错更高。
+  tutorial.reward_3             接下来就靠你自己去闯了。加油！
+
+================================================================================
+                   地图教学对话
+================================================================================
+
+  tutorial.map_first_1          这就是校园地图。每个节点代表一次挑战。
+  tutorial.map_first_2          选择你想走的路线，一步步前进吧！
+  tutorial.map_first_3          记住：不同的路线有不同的难度和奖励哦。
+
+================================================================================
+                   选卡教学对话
+================================================================================
+
+  tutorial.skill_pick_1         恭喜你赢了第一场正式比赛！
+  tutorial.skill_pick_2         每次胜利后可以选择一项「技艺」，它是被动效果，会在战斗中自动生效哦。
+  tutorial.skill_pick_3         有些技艺可以反复选择来升级叠加，快挑一个试试吧！
+
+================================================================================
+                   渐进式战斗引导
+================================================================================
+
+  tutorial.guide_1              请跟着律动条点击空格跟拍键（注意不要抢拍漏拍！）
+  tutorial.guide_2              在第四拍使用不需能量的「音」蓄力（或者不需能量的「静」防御）
+  tutorial.guide_3              可以消耗一个「音」使用「奏」造成小幅伤害（或者接着蓄力或防御...）
+  tutorial.guide_4              可以使用「鸣」了（三格和两格蓄力伤害不同，尽量多蓄再攻击）
+
+================================================================================
+                   界面提示
+================================================================================
+
+  tutorial.click_continue       [ 点击继续 ▶ ]
+  tutorial.click_continue_short [ 点击继续 ]
+
+================================================================================
+  如何修改文案:
+    1. 在上面找到要改的文本
+    2. 打开 docs/zh.json
+    3. 找到同名 key, 修改冒号后的中文
+    4. {xxx} 是变量, 保留不要删
+    5. 保存后构建即可生效
+================================================================================

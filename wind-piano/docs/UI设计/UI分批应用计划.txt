@@ -1,0 +1,667 @@
+================================================================================
+    节拍前夜 (Beat Eve) — DrawingMachine UI 分批应用计划
+================================================================================
+
+日期: 2026-03-08
+版本: v1.0
+前置: DrawingMachine v2.4 (双管线统一) + UIStyleLabTab v2.3 (画风实验台)
+目标: 将 DrawingMachine 预设系统分批应用到全部游戏 UI，替换硬编码 RGBA
+状态: 规划阶段（未开始实施）
+
+================================================================================
+                     一、现状分析
+================================================================================
+
+【当前 DrawingMachine 使用情况】
+
+  已接入 DM 的文件: 2 个（均为开发者工具）
+    ✅ UIStyleLabTab.lua    — 画风实验台（DM.RenderAuto）
+    ✅ UITextureTestModal.lua — 面板预设画廊（DM.Render + DM.RenderTexturedPanel）
+
+  未接入 DM 的游戏文件: 28 个
+    - 10 个屏幕文件（screens/）
+    - 8 个弹窗/模态框（modals/widgets/）
+    - 2 个战斗 UI 构建器
+    - 5 个 NanoVG 面板控件
+    - 3 个 UI 辅助文件
+
+【硬编码颜色统计】
+
+  backgroundColor 总出现次数: ~280 次（36 个文件）
+  nvgRoundedRect/nvgRect 绘制面板: ~17 次（5 个 NanoVG 控件）
+  UI.Modal 实例总数: 22 个（10 个文件）
+
+【反复出现的硬编码色值（事实主题色）】
+
+  | RGBA 值                    | 语义             | 出现文件数 |
+  |---------------------------|-----------------|-----------|
+  | {40, 25, 70, ~200}        | 主面板背景        | 9+        |
+  | {20, 12, 40, ~220}        | 深色面板/对话框    | 3+        |
+  | {30, 20, 50, ~235}        | Tooltip/小面板    | 2+        |
+  | {140, 100, 220, ~180}     | 边框/描边色        | 5+        |
+  | {80, 60, 120, ~120}       | 淡边框色          | 10+       |
+  | {212, 165, 255, 255}      | 强调色/高亮       | 6+        |
+  | {255, 215, 0, ~220}       | 金色/重点         | 5+        |
+
+  → 结论: 项目已形成事实上的紫色主题色系，但全部硬编码，无法统一调整
+
+【可用预设清单（17 个）】
+
+  程序化管线（13 个）:
+    1. 紫对话框          → 通用面板 · 弹窗 · 对话框
+    2. 蓝对话框          → 信息提示 · 教学引导
+    3. 橙对话框(警告)     → 警告弹窗 · 重要提醒
+    4. 灰对话框(凹陷)     → 输入框 · 嵌入式面板
+    5. TextBox亮         → 技艺卡片 · 选择项
+    6. TextBox暗         → 暗色卡片 · HP/蓄力底板
+    7. TextBoxSmall亮边   → 标签/Badge · 小面板
+    8. TextBoxSmall暗边   → 次级标签 · 暗色Badge
+    9. 卡面框-品质紫      → 乐器卡面 · 品质边框
+   10. 毛毯-紫           → 全屏背景 · 大面积底纹
+   11. 毛毯-蓝           → 蓝色调背景 · 冰系场景
+   12. 哥特-暗金         → Boss战 · 精英挑战面板
+   13. 休闲-暖木         → 商店 · 休息点 · 事件选项
+
+  纹理面板管线（4 个）:
+   14. TP-紫叠色九宫格    → 高质感大面板
+   15. TP-暗蓝平铺        → 冷色调容器
+   16. TP-拉伸无叠色      → 简洁纹理底板
+   17. TP-金边织物        → 高级/精英面板
+
+================================================================================
+                     二、核心架构设计
+================================================================================
+
+【2.1 DM.PanelStyle() 桥接函数（新增）】
+
+  UI 库使用 backgroundColor/borderColor 等属性，DM 使用 NanoVG 绘制。
+  需要一个桥接方案将 DM 预设转化为 UI 库可用的样式。
+
+  方案 A: NanoVG Widget 嵌入（推荐）
+    在 UI.Panel 内嵌入一个 NanoVG 自定义 Widget 作为背景层，
+    用 DM.Render/RenderAuto 绘制，上方叠加 UI 子元素。
+    优点: 完整保留 DM 全部层次效果（渐变/阴影/高光/纹理/叠色）
+    缺点: 每个面板多一个 NanoVG 渲染节点
+
+  方案 B: 提取 RGBA 简化模式
+    DM.ToStyle(presetName) → { backgroundColor, borderColor, borderWidth, ... }
+    将预设的基色/描边提取为 UI 库属性，放弃 NanoVG 层次效果。
+    优点: 零额外渲染开销，接入最简单
+    缺点: 丢失渐变/阴影/高光/纹理等质感
+
+  方案 C: 混合模式（推荐最终方案）
+    - 高频小面板（Badge/标签）: 方案 B（性能优先）
+    - 重要大面板（对话框/弹窗）: 方案 A（质感优先）
+    - 特殊面板（卡面/品质框）: 保留 RarityStyle，DM 仅提供背景底色
+
+  ⚠️ 关键决策点:
+    Q1: 是否接受 NanoVG Widget 嵌入带来的性能开销？
+    Q2: 小面板（Badge 等）是否需要完整 DM 效果，还是简化 RGBA 足够？
+    Q3: RarityStyle 系统是否保留独立运作，还是并入 DM？
+
+【2.2 主题色中心化】
+
+  新增 DM.THEME 或独立模块 ThemeManager:
+    管理全局色相(hue)、饱和度基准、亮度偏移
+    切换主题时批量更新所有引用 DM 预设的面板
+    可选: 支持多主题（紫/蓝/暗金/休闲暖色）
+
+【2.3 预设扩充需求】
+
+  根据游戏 UI 盘点，现有 17 个预设尚缺以下类型:
+
+  | 缺失预设            | 对应 UI 元素               | 建议基于       |
+  |--------------------|--------------------------|--------------  |
+  | Tooltip 面板        | SkillTooltipWidget        | TextBox暗 变体 |
+  | 暂停菜单面板         | PauseMenu.PANEL_STYLE     | 紫对话框 变体   |
+  | 状态栏/Badge         | BattleStatusBar           | TextBoxSmall  |
+  | 气泡对话框           | SpeechBubble              | 紫对话框 变体   |
+  | 敌方意图面板          | BattleUIBuilder 意图区     | TextBox暗 变体 |
+  | 技能按钮底板          | BattleUIBuilder 技能按钮   | 需新设计       |
+  | 节奏区底板           | BattleUIBuilder 节奏区域   | 需新设计       |
+  | 导航图例面板          | NavigationOverlay         | 灰对话框 变体   |
+
+================================================================================
+                     三、分批计划（7 批）
+================================================================================
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+批次 P0: 基础设施（必须先做）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  【目标】建立 DM → UI 库的桥接层，让后续批次可以"一行代码换面板"
+
+  【任务清单】
+
+  P0-1. DM.PanelBackground NanoVG Widget
+    新增 UI.Widget 封装，接受 preset 参数，在 Render 中调用 DM.RenderAuto
+    用法: UI.Panel { children = { DM.PanelBackground { preset = "紫对话框" }, ...实际内容 } }
+    或更优雅: 扩展 UI.Panel 支持 dmPreset 属性
+
+  P0-2. DM.ToStyle(presetName) 简化提取
+    返回 { backgroundColor, borderColor, borderWidth, borderRadius, boxShadow }
+    从预设的 hue/saturation/brightness 计算 RGBA
+    用于不需要完整 NanoVG 效果的简单面板
+
+  P0-3. DM.TooltipStyle(presetName) Tooltip 专用提取
+    返回 NanoVG 绘制所需的 fillColor + strokeColor + strokeWidth
+    用于 SkillTooltipWidget、BattleStatusBar 等已使用 NanoVG 的控件
+
+  P0-4. 补充缺失预设（约 6-8 个新预设）
+    在画风实验台中调参确定，然后写入 PRESETS
+
+  【涉及文件】
+    - scripts/core/DrawingMachine.lua（新增桥接函数 + 预设）
+    - 可能新增: scripts/ui/DMPanel.lua（Widget 封装）
+
+  【验收标准】
+    - DM.PanelBackground 可在任意 UI.Panel 中使用
+    - DM.ToStyle() 输出的样式可直接赋给 UI.Panel
+    - 画风实验台新增预设可实时预览
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+批次 P1: 暂停菜单 + 对话框（验证批次，低风险高可见）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  【目标】首次在玩家可见的 UI 中应用 DM，验证方案可行性
+
+  【为什么先做这两个】
+    - PauseMenu 已有集中的 PANEL_STYLE 常量，替换摩擦最小
+    - DialogueModal 是标志性 UI，视觉提升最明显
+    - SpeechBubble 结构简单（246 行），风险低
+    - 这三个文件互相独立，改坏不影响核心玩法
+
+  【任务清单】
+
+  P1-1. PauseMenu.lua（578 行, 8 处 backgroundColor）
+    目标预设: "紫对话框" 或新增 "暂停菜单" 变体
+    改动: PANEL_STYLE 常量 → DM.ToStyle("暂停菜单")
+    影响: 4 个工厂方法（音量/显示/手机/按键面板）+ 弹窗容器
+    关联: BattlePauseModal.lua 自动继承（复用 PauseMenu 工厂方法）
+
+  P1-2. DialogueModal.lua（367 行, 2 处 NanoVG 面板绘制）
+    目标预设: "紫对话框" 变体（更深底色 + 更宽描边）
+    改动: BOX_BG_COLOR/BOX_BORDER_COLOR → DM.Render 调用
+    注意: 对话框有三角尖(tail)，DM 只绘制矩形部分，尖角仍需手动
+
+  P1-3. SpeechBubble.lua（246 行, 1 处面板 + 尾巴三角）
+    目标预设: 与 DialogueModal 同系列
+    改动: BUBBLE_BG/BUBBLE_BORDER → DM 预设
+    注意: 同样有三角尾巴，需手动绘制
+
+  【涉及文件】
+    - scripts/widgets/PauseMenu.lua
+    - scripts/battle/BattlePauseModal.lua（间接，通过 PauseMenu）
+    - scripts/widgets/DialogueModal.lua
+    - scripts/widgets/SpeechBubble.lua
+
+  【验收标准】
+    - 暂停菜单面板视觉质感明显提升（有渐变/阴影/纹理）
+    - 对话框和气泡保持现有布局不变，仅背景质感升级
+    - 按 ESC 弹出暂停菜单无卡顿/闪烁
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+批次 P2: 战斗 UI（最高密度，最大视觉影响）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  【目标】战斗界面是玩家花费最多时间的屏幕，全面替换硬编码色值
+
+  【任务清单】
+
+  P2-1. BattleUIBuilder.lua（1388 行, 27 处 backgroundColor — 全项目最多）
+    分组处理:
+    a) 底部节奏区: backgroundColor={20,12,40,220} → DM 预设（深色底板）
+    b) 技能按钮底板: 圆形渐变背景 → 保留自定义绘制，仅统一色值来源
+    c) 蓄力槽底板: 暗色小面板 → DM.ToStyle("TextBox暗")
+    d) HP/护盾条背景: 细长底板 → DM.ToStyle 简化模式
+    e) 顶部信息栏: 半透明条 → DM.ToStyle("TextBoxSmall暗边")
+    f) 敌方意图面板: → 新预设 "意图面板"
+    g) COLORS 表: 集中替换为 DM 色值源
+
+  P2-2. BattleUIUpdater.lua（760 行, 5 处 backgroundColor）
+    改动: 动态颜色更新改为引用 DM 色值
+    注意: 状态变化的颜色（如低 HP 变红）仍需手动处理
+
+  P2-3. BattleStatusBar.lua（144 行, NanoVG 面板）
+    改动: BG_COLOR/BORDER_COLOR → DM.Render 调用
+    目标预设: "TextBoxSmall暗边" 或新预设
+
+  P2-4. SkillTooltipWidget.lua（271 行, NanoVG 面板）
+    改动: 硬编码 nvgRGBA → DM.Render 调用
+    目标预设: 新增 "Tooltip" 预设
+
+  P2-5. BattleLogWidget.lua（NanoVG 面板背景）
+    改动: 日志条目背景色 → DM 色值
+    较小改动，随 P2 一起处理
+
+  【涉及文件】
+    - scripts/battle/BattleUIBuilder.lua
+    - scripts/battle/BattleUIUpdater.lua
+    - scripts/widgets/BattleStatusBar.lua
+    - scripts/widgets/SkillTooltipWidget.lua
+    - scripts/widgets/BattleLogWidget.lua
+
+  【风险评估】
+    ⚠️ 高风险: BattleUIBuilder 是战斗核心文件，改动需逐控件验证
+    ⚠️ 技能按钮有圆形渐变背景，不适合直接用 DM 矩形预设
+    ⚠️ HP 条等动态变色元素需保留手动控制
+
+  【验收标准】
+    - 战斗界面整体色彩和质感统一
+    - 技能按钮、HP 条等交互元素功能不受影响
+    - 进入战斗、使用技能、暂停/恢复无异常
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+批次 P3: 主菜单 + 地图（玩家第一印象）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  【目标】标题画面和地图是玩家开局接触的两个核心屏幕
+
+  【任务清单】
+
+  P3-1. TitleScreen.lua（1256 行, 21 处 backgroundColor, 6 个 UI.Modal）
+    分组处理:
+    a) 主菜单按钮容器: → DM.ToStyle 简化
+    b) 规则说明 Modal: → DM.PanelBackground("蓝对话框")
+    c) 设置 Modal: → DM.PanelBackground("紫对话框")
+    d) 确认 Modal: → DM.PanelBackground("橙对话框(警告)")
+    e) 错误 Modal: → DM.PanelBackground("橙对话框(警告)")
+    f) 横屏提示 Modal: → DM.PanelBackground("蓝对话框")
+    g) TC 颜色表: 改为 DM 色值源
+
+  P3-2. MapScreen.lua（1152 行, 11 处 backgroundColor, 2 个 UI.Modal）
+    分组处理:
+    a) 地图容器背景: → 不改（MapGraphWidget 负责渲染）
+    b) 节点信息面板: → DM.ToStyle("紫对话框")
+    c) 确认弹窗: → DM.PanelBackground
+    d) COLORS 表: 改为 DM 色值源
+
+  P3-3. NavigationOverlay.lua（187 行, 4 处 backgroundColor）
+    改动: 全部 → DM.ToStyle
+    目标预设: "灰对话框(凹陷)" 变体
+
+  【涉及文件】
+    - scripts/screens/TitleScreen.lua
+    - scripts/screens/MapScreen.lua
+    - scripts/widgets/NavigationOverlay.lua
+
+  【验收标准】
+    - 标题画面 6 个弹窗风格统一
+    - 地图节点信息面板质感提升
+    - Modal 弹出动画不受影响
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+批次 P4: 奖励 + 商店 + 事件（核心循环屏幕）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  【目标】Roguelike 核心循环中的三个关键屏幕
+
+  【任务清单】
+
+  P4-1. RewardScreen.lua（978 行, 18 处 backgroundColor）
+    分组处理:
+    a) 奖励摘要面板: → DM.PanelBackground("紫对话框")
+    b) 技艺/乐器选择卡片: → DM.ToStyle("TextBox亮") + RarityStyle 边框
+    c) 金币/经验面板: → DM.ToStyle("TextBoxSmall亮边")
+    d) 跳过按钮区: → DM.ToStyle 简化
+
+  P4-2. ShopScreen.lua（675 行, 13 处 backgroundColor）
+    分组处理:
+    a) 商品卡片: → DM.ToStyle("TextBox亮") + RarityStyle 边框
+    b) 价格 Badge: → DM.ToStyle("TextBoxSmall暗边")
+    c) 金币显示: → 保留硬编码（小元素）
+    d) 商店容器: → DM.PanelBackground("休闲-暖木")
+    目标风格: 整体偏暖色，商店 = 轻松氛围
+
+  P4-3. EventScreen.lua（1197 行, 11 处 backgroundColor）
+    分组处理:
+    a) 事件描述面板: → DM.PanelBackground("蓝对话框")
+    b) 选项按钮: → DM.ToStyle("TextBox亮") 变体
+    c) 结果展示卡: → 根据结果好坏选预设（好=蓝/坏=橙）
+    d) COLORS 表: 改为 DM 色值源
+
+  【涉及文件】
+    - scripts/screens/RewardScreen.lua
+    - scripts/screens/ShopScreen.lua
+    - scripts/screens/EventScreen.lua
+
+  【与 RarityStyle 的关系】
+    ⚠️ RarityStyle 负责品质边框（颜色/发光/呼吸动画），不替换
+    DM 只负责卡片底板背景，两者共存:
+      底板 = DM.ToStyle("TextBox亮") 的 backgroundColor
+      边框 = RarityStyle 的 borderColor + boxShadow
+
+  【验收标准】
+    - 商店的暖色调与战斗的紫色调有明显差异
+    - 奖励卡片品质边框（RarityStyle）不受影响
+    - 事件选项的好/坏结果有色彩区分
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+批次 P5: 休息 + 图鉴 + 教学 + 模态框收尾
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  【目标】处理剩余的中等优先级屏幕和弹窗
+
+  【任务清单】
+
+  P5-1. RestScreen.lua（474 行, 9 处 backgroundColor）
+    目标风格: 暖色/放松（与商店同系，用"休闲-暖木"）
+    改动: 选项按钮 + 结果面板 → DM.ToStyle
+
+  P5-2. CodexScreen.lua（494 行, 17 处 backgroundColor）
+    分组处理:
+    a) 列表卡片: → DM.ToStyle("TextBox亮")
+    b) 详情面板: → DM.PanelBackground("紫对话框")
+    c) 分类标签: → DM.ToStyle("TextBoxSmall亮边")
+
+  P5-3. TutorialEventScreen.lua（569 行）
+    改动: 对话框 + 选择面板 → DM 预设（与教学引导统一蓝色调）
+
+  P5-4. CareerModal.lua（285 行）
+    改动: 统计面板 + 历史行 → DM.ToStyle
+
+  P5-5. EncyclopediaModal.lua（148 行）
+    改动: 列表容器 + 行条目 → DM.ToStyle
+
+  P5-6. TutorialModal.lua（116 行）
+    改动: 信息面板 → DM.PanelBackground("蓝对话框")
+
+  【涉及文件】
+    - scripts/screens/RestScreen.lua
+    - scripts/screens/CodexScreen.lua
+    - scripts/screens/TutorialEventScreen.lua
+    - scripts/widgets/CareerModal.lua
+    - scripts/widgets/EncyclopediaModal.lua
+    - scripts/widgets/TutorialModal.lua
+
+  【验收标准】
+    - 休息点和商店同为暖色系
+    - 图鉴卡片与奖励/商店卡片风格一致
+    - 教学类界面统一为蓝色信息调
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+批次 P6: 全局统一 + 主题系统（收尾）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  【目标】全面清理残余硬编码，建立主题切换基础
+
+  【任务清单】
+
+  P6-1. 清理残余硬编码
+    逐文件扫描 backgroundColor 和 nvgRGBA 调用
+    将所有游戏面板色值迁移到 DM 预设或 DM.ToStyle
+    允许保留的例外: 纯功能色（HP红/护盾蓝/金币金/经验绿）
+
+  P6-2. UI 辅助模块对接
+    - ModalGlow.lua: FLASH_COLOR/DEFAULT_BORDER → DM 色值源
+    - ButtonGlow.lua: FLASH_COLOR → DM 色值源
+    - RarityStyle.lua: 评估是否并入 DM（建议保持独立，仅统一 backgroundColor 来源）
+
+  P6-3. 主题系统基础（可选）
+    DM.SetTheme(themeData) → 批量调整所有预设的 hue/saturation
+    预设 themeData 示例:
+      { name="紫夜", hueShift=0, satMul=1.0 }
+      { name="冰蓝", hueShift=-80, satMul=0.9 }
+      { name="暗金", hueShift=-270, satMul=0.7 }
+
+  P6-4. 硬编码扫描验证
+    运行全项目 grep 确认无残留硬编码面板色值
+    排除清单: 开发者工具（DebugPanel/DevTestModal/UIEditOverlay 等）
+
+  【涉及文件】
+    - 所有游戏面板文件（验证）
+    - scripts/core/DrawingMachine.lua（主题系统）
+    - scripts/ui/ModalGlow.lua
+    - scripts/ui/ButtonGlow.lua
+
+  【验收标准】
+    - grep "backgroundColor.*{[0-9]" 在游戏文件中无匹配（开发工具除外）
+    - 主题切换功能可改变全局色相（如紫→蓝→金）
+
+================================================================================
+                     四、批次依赖关系
+================================================================================
+
+  P0 ──→ P1 ──→ P2 ──→ P3 ──→ P4 ──→ P5 ──→ P6
+  基础设施  验证批次  战斗(核心)  菜单+地图  奖励循环  收尾    清理+主题
+  必须先做  │        │          │          │        │       可选
+           │        │          │          │        │
+           ↓        ↓          ↓          ↓        ↓
+         可独立   可独立      可独立     可独立    可独立
+         验收     验收        验收       验收      验收
+
+  说明:
+  - P0 是所有批次的前置依赖
+  - P1-P5 在 P0 完成后可以任意顺序执行（互不依赖）
+  - P1 建议最先做（验证方案可行性，摩擦最小）
+  - P2 建议紧跟 P1（视觉影响最大）
+  - P6 是收尾批次，建议最后做
+
+================================================================================
+                     五、预设 ↔ 游戏元素映射总表
+================================================================================
+
+  | 预设名称            | 管线    | 目标 UI 元素                              | 批次 |
+  |--------------------|---------|-----------------------------------------|------|
+  | 紫对话框            | 程序化  | 通用面板/弹窗/Modal 容器/暂停菜单          | P1-P5|
+  | 蓝对话框            | 程序化  | 教学引导/规则说明/教学弹窗                  | P3,P5|
+  | 橙对话框(警告)       | 程序化  | 警告确认弹窗/错误提示                      | P3   |
+  | 灰对话框(凹陷)       | 程序化  | 嵌入式容器/导航图例面板                    | P3   |
+  | TextBox亮           | 程序化  | 技艺卡片/奖励卡片/商品卡片                  | P4,P5|
+  | TextBox暗           | 程序化  | HP底板/蓄力底板/暗色信息面板                | P2   |
+  | TextBoxSmall亮边     | 程序化  | 标签/Badge/金币显示/经验显示                | P2-P5|
+  | TextBoxSmall暗边     | 程序化  | 次级标签/回合数/状态栏                     | P2,P4|
+  | 卡面框-品质紫        | 程序化  | 乐器卡面（与 RarityStyle 共存）            | P4   |
+  | 毛毯-紫             | 程序化  | 全屏背景层（BattleScreen 等可选）          | P2   |
+  | 毛毯-蓝             | 程序化  | 蓝色调场景背景                            | P3   |
+  | 哥特-暗金           | 程序化  | Boss战面板/精英挑战面板                    | P2   |
+  | 休闲-暖木           | 程序化  | 商店/休息点/事件面板                       | P4,P5|
+  | TP-紫叠色九宫格      | 纹理   | 高质感大面板（待定具体场景）                | P6   |
+  | TP-暗蓝平铺         | 纹理   | 冷色调大面积容器（待定）                    | P6   |
+  | TP-拉伸无叠色        | 纹理   | 简洁纹理底板（待定）                       | P6   |
+  | TP-金边织物          | 纹理   | 精英/高级面板（待定）                      | P6   |
+  | [待新增] Tooltip    | 程序化  | SkillTooltipWidget                      | P2   |
+  | [待新增] 暂停面板    | 程序化  | PauseMenu                               | P1   |
+  | [待新增] 气泡        | 程序化  | SpeechBubble                            | P1   |
+  | [待新增] 意图面板    | 程序化  | 敌方意图显示                              | P2   |
+  | [待新增] 状态Badge   | 程序化  | BattleStatusBar                         | P2   |
+  | [待新增] 节奏区      | 程序化  | 底部节奏区域底板                           | P2   |
+
+================================================================================
+                     六、风险与注意事项
+================================================================================
+
+  【性能风险】
+  - NanoVG Widget 嵌入方案在战斗中可能增加 5-15 个渲染节点
+  - 每个 DM.Render 调用包含 8-9 层 NanoVG 绘制
+  - 缓解: 简单面板用 ToStyle（零额外开销），只有重要面板用完整渲染
+  - 缓解: 后续可在 DM 内增加渲染缓存（RenderToTexture）
+
+  【兼容性风险】
+  - RarityStyle 是独立的品质视觉系统，不能被 DM 覆盖
+  - 部分面板有动态变色（HP 低/蓄力满），DM 预设是静态的
+  - 技能按钮是圆形带渐变，不适合 DM 矩形面板预设
+  - 对话框/气泡有三角尖（tail），DM 只渲染矩形部分
+
+  【回退策略】
+  - 每个批次独立可回退（git revert）
+  - 保留原 COLORS/TC 等颜色表作为注释，方便对比
+  - P1 验证批次如果效果不好，可以调整方案后再继续
+
+  【不改动的部分（排除清单）】
+
+  以下文件/元素不纳入 DM 替换:
+
+  开发工具（12 个文件）:
+    - DebugPanel.lua 及所有 debug_tabs/
+    - DevTestModal.lua
+    - UIEditOverlay.lua
+    - PerfMonitor.lua
+    - ResourceManager.lua (屏幕)
+
+  视觉特效（不是 UI 面板）:
+    - RhythmTrackV2/V3.lua (节奏轨道可视化)
+    - StageBackgroundWidget.lua (战斗场景大气效果)
+    - TitleBackgroundWidget.lua (标题背景动画)
+    - FloatingTextWidget.lua (飘字)
+    - ParticleWidget.lua (粒子系统)
+    - BattleTextFX.lua (文字爆炸特效)
+    - LootBeam.lua (掉落光柱)
+
+  纯功能色（语义色，不跟主题走）:
+    - HP 红色 / 护盾蓝色 / 金币金色 / 经验绿色 / 毒紫色
+    - 选中态高亮 / 禁用态灰色
+    - 胜利绿 / 失败红
+
+================================================================================
+                     七、验收检查清单（每批次通用）
+================================================================================
+
+  □ 所有替换的面板视觉效果不低于原版
+  □ 面板内的文字/图标不受遮挡或位移
+  □ Modal 弹出/关闭动画正常
+  □ 触控/点击事件不受影响
+  □ 横竖屏切换后面板正确缩放
+  □ 低端设备帧率无明显下降（PerfMonitor 对比）
+  □ RarityStyle 品质边框正常显示
+  □ 动态变色元素（HP条等）功能正常
+  □ 构建通过（LSP 零错误）
+  □ git commit 提交并记录迭代日志
+
+================================================================================
+                     八、Route A 素材导入方案（v1.1 新增）
+================================================================================
+
+日期: 2026-03-08
+背景: 用户导入了183个新素材(41按钮+108边框+34杂项)，
+      决定从 Route B(程序化NanoVG桥接) 转向 Route A(纹理导入+九宫格)。
+      详见: docs/素材学习-按钮类.txt、素材学习-边框类.txt、素材学习-杂项类.txt
+
+【8.1 Route A 与 Route B 对比】
+
+  Route B (程序化桥接 — 原方案):
+    DM.PanelBackground Widget → NanoVG L0-L9 程序化渲染
+    优点: 零资源依赖，参数化调参
+    缺点: 每帧8-9层NanoVG绘制，性能开销大
+
+  Route A (纹理导入 — 新方案):
+    DM.RenderTexturedPanel → 九宫格/平铺/拉伸纹理 + 可选叠色
+    优点: 一次纹理绘制，性能极优，真实质感
+    缺点: 需要管理纹理资源
+
+  结论: 两条路线共存，DM.RenderAuto 根据 pipeline 字段自动选择。
+        重要大面板用 Route A (纹理质感)，高频小面板用 Route B 简化模式。
+
+【8.2 素材分级与导入优先级】
+
+  ┌─────────┬────────────────────────┬──────┬─────────────────────────┐
+  │ 优先级   │ 素材系列                │ 文件数 │ 导入位置                 │
+  ├─────────┼────────────────────────┼──────┼─────────────────────────┤
+  │ P0-必须  │ panel_beige/blue/brown │ 3    │ panels/panel_*.png       │
+  │ P0-必须  │ hp条设计 + 血条边框     │ 3    │ panels/hp_*.png          │
+  │ P1-高    │ 大理石按钮 (9色)        │ 9    │ panels/marble_*.png      │
+  │ P1-高    │ 小图标边框 (13种白色)   │ 13   │ panels/icon_frame_*.png  │
+  │ P1-高    │ 干净边框 (11色)         │ 11   │ panels/clean_frame_*.png │
+  │ P1-高    │ 实星面板带边框 (7种白色) │ 7    │ panels/filled_panel_*.png│
+  │ P2-中    │ 复古像素边框 (11个)     │ 11   │ panels/retro_frame_*.png │
+  │ P2-中    │ 技艺卡面边框 (5色)      │ 5    │ panels/card_frame_*.png  │
+  │ P2-中    │ 长条装饰 (6种白色)      │ 6    │ panels/decor_strip_*.png │
+  │ P2-中    │ 数字0-9                │ 10   │ panels/number_*.png      │
+  │ P2-中    │ UIChalk粉笔底板        │ 2    │ panels/chalk_panel_*.png │
+  │ P3-低    │ 粉笔按钮 (7色)         │ 7    │ panels/chalk_btn_*.png   │
+  │ P3-低    │ 带高光圆按钮 (6色)      │ 6    │ 需圆形Widget，暂缓       │
+  │ P3-低    │ 霓虹按钮 (2个)         │ 2    │ 需padding参数，暂缓       │
+  │ P3-低    │ 三段拼接按钮 (6个)      │ 6    │ 需三段模式，暂缓          │
+  │ 暂不导入 │ 精灵图集类 (atlas)      │ ~10  │ 需atlas裁切功能          │
+  │ 暂不导入 │ 大背景 (BG/路线)        │ 5    │ 独立处理                 │
+  │ 暂不导入 │ 鼠标光标               │ 13   │ 非面板素材               │
+  └─────────┴────────────────────────┴──────┴─────────────────────────┘
+
+  P0导入量: 6个文件 (~5KB)
+  P1导入量: 40个文件 (~30KB)
+  P2导入量: 34个文件 (~25KB)
+  P3导入量: 21个文件 (~40KB)
+  总计: ~101个文件 (~100KB)
+
+【8.3 批次计划修订（融合Route A）】
+
+  原批次计划(P0-P6)保持不变，在每个批次中增加纹理面板选项:
+
+  P0 (基础设施) — 新增:
+    P0-5. 素材导入管线
+      - 复制P0级素材到 assets/Textures/UI/panels/
+      - 新增 DM.TEXTURE_CATALOG 纹理目录（映射 presetName → 纹理路径）
+      - 新增 tint染色支持 (nvgImagePatternTinted)
+      - 新增 三段拼接渲染函数 DM.RenderThreePiece()
+    P0-6. 预设扩充（纹理版）
+      - 从183个素材中选出最适合的组合，创建新预设:
+        "TP-大理石-灰白" → marble_1.png + nine_slice
+        "TP-大理石-金棕" → marble_5.png + nine_slice
+        "TP-简约面板-米" → panel_beige.png + nine_slice
+        "TP-简约面板-棕" → panel_brown.png + nine_slice
+        "TP-图标框-精致" → clean_frame_1.png + nine_slice + tint
+        "TP-HP条"       → hp_bar_frame + hp_bar_fill 组合
+      总预设数: 17(现有) + 6(新纹理) = 23
+
+  P1 (暂停+对话框) — Route A 选项:
+    PauseMenu面板: "TP-简约面板-棕" 或保持程序化"紫对话框"
+    DialogueModal: 程序化保持（有三角尖特殊形状）
+
+  P2 (战斗UI) — Route A 选项:
+    HP/蓄力条: ★ 使用 "TP-HP条" (纹理HP条系统)
+    状态栏Badge: "TP-简约面板-米" + ICON_FRAME_WHITE tint
+    Tooltip: 程序化保持（频繁创建销毁，轻量优先）
+    技能按钮: 程序化保持（圆形+动态变色）
+
+  P4 (奖励+商店+事件) — Route A 选项:
+    商品卡片: "TP-大理石-金棕" (暖色调商店)
+    技艺/乐器卡面框: SKILL_CARD_FRAME 纹理替换
+    品质边框: ICON_FRAME_WHITE + tint品质色
+
+  P5 (休息+图鉴) — Route A 选项:
+    休息点面板: "TP-简约面板-棕" (暖色调)
+    图鉴卡片: "TP-大理石-灰白"
+
+【8.4 DM扩展需求（Route A 驱动）】
+
+  从183个素材的分析中提取出的DM扩展需求:
+
+  ┌─────────────────────┬──────────────────────────────────┬────────┐
+  │ 扩展项               │ 说明                             │ 优先级  │
+  ├─────────────────────┼──────────────────────────────────┼────────┤
+  │ tint染色             │ 白色素材→任意颜色(26个文件受益)   │ ★★★   │
+  │ 独立边框纹理层       │ 面板+叠色+纹理边框(新渲染层)      │ ★★★   │
+  │ HP条组合渲染        │ 外框+填充+数值三层组合            │ ★★★   │
+  │ 三段拼接模式         │ Left+Middle(repeat)+Right        │ ★★    │
+  │ 装饰条Widget        │ 水平平铺装饰线                   │ ★★    │
+  │ atlas裁切模式       │ 精灵图集子区域提取               │ ★     │
+  │ 圆形面板支持        │ 非矩形渲染区域                   │ ★     │
+  │ padding参数         │ 有效内容区域(发光溢出)            │ ★     │
+  └─────────────────────┴──────────────────────────────────┴────────┘
+
+【8.5 白色tint染色 — 核心技术（P0-5实现）】
+
+  受益素材: 小图标边框(13) + 实星面板(7) + 长条装饰(6) = 26个文件
+  技术: 纯白像素 × nvgImagePatternTinted(r,g,b,a) = 任意颜色
+  价值: 26个白色文件 → 26种风格 × 无限颜色 = 海量组合
+  实现: 在DM.RenderTexturedPanel中新增 tintColor 参数
+
+【8.6 纹理预设与游戏元素映射（扩展版）】
+
+  | 新增纹理预设               | 管线    | 目标 UI 元素                     | 批次 |
+  |--------------------------|---------|--------------------------------|------|
+  | TP-大理石-灰白            | 纹理   | 主菜单按钮/通用按钮              | P3   |
+  | TP-大理石-金棕            | 纹理   | 商店按钮/暖色按钮                | P4   |
+  | TP-简约面板-米            | 纹理   | Tooltip/Badge/小面板底板         | P2-P5|
+  | TP-简约面板-棕            | 纹理   | 商店/休息点面板底板              | P4,P5|
+  | TP-图标框+tint            | 纹理   | 技艺/乐器图标边框(品质色)        | P4   |
+  | TP-HP条                  | 纹理   | 战斗HP/蓄力条                   | P2   |
+  | TP-卡面框-暗金            | 纹理   | 技艺/乐器卡面                   | P4   |
+  | TP-精致边框+tint          | 纹理   | 对话框/面板边框(替代程序化描边)   | P1-P5|
+  | TP-粉笔底板              | 纹理   | 教学界面底板                    | P5   |
+  | TP-数字0-9               | 独立   | 回合数/伤害数字                  | P2   |
+  | TP-装饰条+tint            | 独立   | 面板内分隔线                    | P1-P5|
+
+================================================================================
+文档结束
+================================================================================

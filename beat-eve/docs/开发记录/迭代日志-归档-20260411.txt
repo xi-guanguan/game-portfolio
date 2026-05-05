@@ -1,0 +1,2986 @@
+================================================================================
+              节拍前夜 (Beat Eve) - 迭代日志
+================================================================================
+
+更新日期: 2026-03-28
+起始版本: v3.1.0
+文档版本: v1.0.0
+用途: 记录 v3.1.0 起每次开发会话的变更内容、创意决策和功能演进
+
+⚠️ AI 自动维护规则:
+   1. 每次开发会话结束前，在本文档追加当次迭代记录
+   2. 记录格式统一使用下方模板，必须带【标签】
+   3. 超过 2000 行时归档旧记录到 docs/归档/ 目录
+   4. v3.1.0 之前的记录已归档至 docs/归档/迭代日志-v3.1之前.txt (25条)
+   5. v3.0.0 之前的记录已归档至 docs/迭代日志-v3.0之前.txt (37条)
+
+================================================================================
+                      标签索引
+================================================================================
+
+  13个标准标签 (每条记录至少选1个, 可多选):
+
+  #战斗机制   - 博弈逻辑/蓄力/伤害/防御/技能系统等战斗核心
+  #技艺乐器   - 技艺/乐器的新增/修改/删除/平衡调整
+  #数值平衡   - 伤害/HP/护盾/概率等数值调整
+  #地图事件   - 地图生成/事件/节点/掉落规则
+  #UI交互     - 界面布局/控件/动画/反馈/弹窗
+  #移动端适配  - 手机/平板专属适配(触控/缩放/布局)
+  #BUG修复    - 缺陷修复(附BUG编号)
+  #性能优化   - GC/渲染/内存/加载性能改善
+  #架构重构   - 代码拆分/模块化/API重设计
+  #音频节奏   - BGM/音效/节奏系统/BPM/跟拍
+  #新手引导   - 教程/提示/引导流程
+  #视觉美术   - 特效/动画/纹理/主题风格
+  #文档维护   - 记忆文档/工作流/数值总览等文档更新
+
+================================================================================
+                      记录模板
+================================================================================
+
+  ── 迭代 #NNN ── YYYY-MM-DD ── 会话主题 ──
+  【标签】#标签1 #标签2
+  【概述】一句话总结本次迭代
+  【详细变更】
+    ▸ 分类名:
+    - [新增/修改/修复/删除] 文件名 (行数)
+      · 具体变更描述
+
+  【创意决策】
+    - 决策: xxx | 原因: xxx
+
+  【涉及文件】
+    - 文件路径 (状态)
+
+  【遗留问题】
+    - 无 / 问题描述
+
+================================================================================
+                      迭代记录
+================================================================================
+
+── 迭代 #001 ── 2026-03-04 ── 代码清理与日志归档 ──
+【标签】#架构重构 #文档维护
+【概述】删除 ResolvePianoDual 死代码(381行)，归档 v3.1 之前的迭代日志
+【详细变更】
+  ▸ 死代码清理:
+  - [删除] scripts/battle/BattleResolver.lua (-381行)
+    · 删除 BattleResolver.ResolvePianoDual 函数
+    · 该函数为钢琴双行动结算的旧实现，已标记 DEPRECATED
+    · 钢琴模式已改为逐拍结算，无任何调用点，安全删除
+
+  ▸ 迭代日志归档:
+  - [新增] docs/归档/迭代日志-v3.1之前.txt (1372行)
+    · 包含 v3.0.0~v3.1.0 期间的 25 条迭代记录
+  - [重建] docs/迭代日志.txt
+    · 起始版本升级为 v3.1.0，迭代编号从 #001 重新开始
+
+【创意决策】
+  - 决策: 归档边界选在 v3.1 | 原因: 用户明确要求"旧的变成v3.1之前的迭代"
+
+【涉及文件】
+  - scripts/battle/BattleResolver.lua (修改: 删除381行死代码)
+  - docs/归档/迭代日志-v3.1之前.txt (新增: 归档)
+  - docs/迭代日志.txt (重建)
+
+【遗留问题】
+  - 预览黑屏("修复错误 7")：需用户提供 F12 控制台报错信息才能定位
+
+── 迭代 #002 ── 2026-03-04 ── 7项多任务：UI修复+逻辑检查+讨论+Skill创建 ──
+【标签】#UI交互 #新手引导 #战斗机制 #文档维护
+【概述】教学奖励乐器面板升级为RarityStyle格式；长按tooltip放大2倍+偏移+连线；钢琴回合逻辑确认正确；精英去重逻辑排查；震动API/Git/数值总览讨论；新增task-completion-verification skill
+【详细变更】
+  ▸ 教学奖励乐器格式升级:
+  - [修改] scripts/screens/RewardScreen.lua
+    · _CreateTutorialReward() 中电吉他面板从硬编码样式改为 RarityStyle 系统
+    · 新增: 48x48图标框(带品质边框)、品质标签、boxShadow、入场动画
+    · Update() 添加教学面板入场动画触发逻辑
+    · Destroy() 添加 _tutInstPanel/_tutInstRevealed 清理
+
+  ▸ 长按信息框放大+偏移+连线:
+  - [修改] scripts/widgets/SkillTooltipWidget.lua
+    · fontSize 12→22, maxWidth 240→420, padding 10→16, borderRadius 8→12
+    · 手指偏移: 原8px→40px fingerOffset，避免手指遮挡
+    · 新增连接线: tooltip到图标中心的细线(1.5px)和端点圆点(3px)
+    · 边框加粗: strokeWidth 1→1.5, 颜色更清晰
+
+  ▸ 钢琴防御逻辑检查（无代码修改）:
+    · 确认: 4拍=1回合，标准/钢琴一致
+    · 确认: 拍2的盾跨拍保留到拍4，可吸收拍4敌方伤害
+    · 确认: 回合叠加乐器每回合只触发1次（拍4结算后）
+    · 关键机制: 拍2 skipRoundEnd=true 避免双触发
+
+  ▸ 精英装备重复排查（无代码修改）:
+    · 去重逻辑正确: HasRelic过滤 + AddRelic防重
+    · 最可能原因: Legendary池只有4个，概率上容易重复
+    · 建议: 加日志确认候选池大小
+
+  ▸ 震动反馈讨论:
+    · 确认 UrhoX 无 Vibrate/Haptic API
+    · 建议向 SCE 团队提需求或强化视觉/音效替代方案
+
+  ▸ Git讨论:
+    · 可与网页回滚并存，git管scripts+docs，网页回滚管整体
+    · 本地存档不依赖git，用cjson即可
+
+  ▸ 数值总览检查:
+    · 确认不含间接适应数值，详见 怪物间接生效清单.txt
+
+  ▸ 新增 Skill:
+  - [新增] .claude/skills/task-completion-verification/SKILL.md
+    · 多任务完成验证技能: 完成后逐字重读用户原始消息
+    · 生成完成情况表格，确保无遗漏
+
+【创意决策】
+  - 决策: tooltip fontSize 用22而非24 | 原因: 24在maxWidth 420内换行太频繁，22是更好的平衡点
+  - 决策: 连接线用半透明紫色(160,140,200) | 原因: 与现有 tooltip 配色一致，不喧宾夺主
+
+【涉及文件】
+  - scripts/screens/RewardScreen.lua (修改: 教学乐器面板格式升级)
+  - scripts/widgets/SkillTooltipWidget.lua (修改: 放大+偏移+连线)
+  - .claude/skills/task-completion-verification/SKILL.md (新增)
+
+【遗留问题】
+  - 震动反馈: 需等引擎层面暴露 API
+  - 精英装备重复: 建议下次复现时查看 log 确认是概率问题还是 bug
+  - 预览黑屏仍待排查
+
+── 迭代 #003 ── 2026-03-04 ── 精英去重修正+数值总览合并+Git初始提交 ──
+【标签】#战斗机制 #技艺乐器 #数值平衡 #文档维护 #架构重构
+【概述】精英装备去重从"逐项避开"软化为"组合级后检"；数值总览新增第八章怪物端间接适配数值；完成Git初始提交(114文件)
+【详细变更】
+  ▸ 精英装备去重逻辑修正 (Task 4 第二次修正):
+  - [修改] scripts/battle/EnemyLoadoutGenerator.lua
+    · pickSkill(): 移除 avoidIds 参数，技艺不再做跨精英去重
+      → 原因: 技艺可叠加，重复正常，用户反馈"太严格"
+    · pickInstrument(): avoidIds(set) 改为 excludeId(string)
+      → 仅用于组合重复时的定向重选，不再批量回避
+    · Generate(): 删除预生成阶段的 avoidIds 构建（不再收集所有历史乐器ID）
+    · 新增组合级后检: 生成乐器后检查{common,tuned}组合是否与历史精英完全匹配
+      → 匹配则重选最后一把乐器(tuned槽位)，用 excludeId 排除原ID
+    · eliteHistory_ 类型简化: 只记录 instruments={id1,id2}，不再记录 skills
+    · 去重强度: 单个乐器可重复 → 乐器组合不能完全相同
+
+  ▸ 数值总览合并 (Task 7):
+  - [修改] docs/数值总览.txt
+    · 新增第八章"怪物端间接适配数值": 汇总 docs/怪物间接生效清单.txt 中的数值
+    · 原第八章"关键公式速查"重编号为第九章
+
+  ▸ Git 版本控制 (Task 6):
+  - [修改] .gitignore
+    · 新增二进制文件排除: *.ogg *.wav *.mp3 *.png *.jpg *.jpeg *.svg *.meta
+    · 新增目录排除: assets/ game_material/
+  - [新增] Git 初始提交 c59c246
+    · 114 文件 (83 Lua + 24 txt + 5 json + 1 md + 1 gitignore)
+    · 53890 行代码/文档
+
+【创意决策】
+  - 决策: 技艺完全不去重，乐器只做组合级去重 | 原因: 用户反馈原方案"太严格"，精英可选乐器池本就有限(common=7, tuned=7)，单个重复正常，只要组合不完全一样即可
+  - 决策: 重选时只替换 tuned 槽位 | 原因: tuned 是后选的，替换成本低；common 槽位先选，替换可能影响 tuned 的可选范围
+  - 决策: .gitignore 排除所有二进制文件类型 | 原因: assets/ 目录含大量音频/图片，不适合 git 跟踪
+
+【涉及文件】
+  - scripts/battle/EnemyLoadoutGenerator.lua (修改: 去重逻辑软化)
+  - docs/数值总览.txt (修改: 新增第八章，原八→九重编号)
+  - .gitignore (修改: 新增二进制排除规则)
+
+【遗留问题】
+  - 预览黑屏仍待排查
+  - 震动反馈待引擎 API 支持
+
+── 迭代 #004 ── 2026-03-05 ── 素材库Skill+Git自动化+安可BUG修复 ──
+【标签】#BUG修复 #UI交互 #文档维护
+【概述】创建素材库放置skill、Git自动存档与版本号机制、maker-guide触发优化、修复安可回复显示错误数值
+
+【详细变更】
+  ▸ Skill 创建/优化:
+  - [新增] .claude/skills/asset-library-placement/SKILL.md
+    · 素材库放置规则: 生成图片→assets/image/, 音频→assets/audio/
+    · MANDATORY POST-ACTION 强制自动执行,无需用户提醒
+  - [修改] .claude/skills/maker-guide/SKILL.md
+    · 新增3个触发条件(8/9/10): 讨论方向/模糊优化/询问下一步
+  - [修改] .claude/skills/update-memory-docs/SKILL.md
+    · 新增自动Git存档 + 自动版本号规则(fix→Z+1, feat→Y+1)
+
+  ▸ BUG修复:
+  - [修复] scripts/screens/RewardScreen.lua (~行220)  BUG-41
+    · 安可回复显示硬编码 *6 → 从 SkillData.Get("encore") 动态读取 healPerStack
+    · 实际回血逻辑(SIEngine)早已正确,仅显示层残留旧值
+
+  ▸ 文档更新:
+  - [修改] docs/BUG修复经验.txt → v3.9, 新增BUG-41+模式48
+  - [修改] docs/迭代日志.txt → 新增#004
+
+【涉及文件】
+  - .claude/skills/asset-library-placement/SKILL.md (新增)
+  - .claude/skills/maker-guide/SKILL.md (修改: 触发条件)
+  - .claude/skills/update-memory-docs/SKILL.md (修改: Git自动化)
+  - scripts/screens/RewardScreen.lua (修复: BUG-41)
+  - docs/BUG修复经验.txt (新增BUG-41)
+
+【遗留问题】
+  - 预览黑屏仍待排查
+  - 震动反馈待引擎 API 支持
+
+── 迭代 #005 ── 2026-03-06 ── TapTap Maker迁移：iOS半速修复+设置面板共享重构 ──
+【标签】#BUG修复 #架构重构 #移动端适配
+【概述】迁移半速.txt的6个文件补丁：修复iOS TapTap容器dt减半问题，重构设置面板为共享工厂函数模式
+【详细变更】
+  ▸ iOS半速修复 (BUG-42):
+  - [修改] scripts/main.lua (119→137行)
+    · 新增wall-clock dt修正: 用time:GetElapsedTime()计算真实dt
+    · 仅在dt异常偏小时(< expectedDt*0.7)使用wall-clock值
+    · 修复iOS TapTap容器将eventData["TimeStep"]减半的问题
+
+  ▸ 设置面板共享重构:
+  - [修改] scripts/widgets/PauseMenu.lua (588→578行)
+    · 导出4个共享面板工厂函数: CreateVolumePanel, CreateDisplayPanel,
+      CreateMobileControlPanel, CreateKeyBindPanel
+    · BattlePauseModal和TitleScreen可复用，避免三处维护相同UI
+  - [修改] scripts/battle/BattlePauseModal.lua (336→192行, -144行)
+    · 改为调用PauseMenu共享工厂函数，删除重复的设置面板代码
+  - [修改] scripts/screens/TitleScreen.lua (1378→1256行, -122行)
+    · 设置面板改为复用PauseMenu工厂函数
+  - [修改] scripts/core/ScreenManager.lua (206→207行)
+    · 微调适配共享面板模式
+  - [修改] scripts/widgets/PerfMonitor.lua (315→375行)
+    · 增强性能监控指标
+
+【创意决策】
+  - 决策: wall-clock dt仅在异常时启用 | 原因: 正常平台的eventData dt更准确，wall-clock是兜底
+  - 决策: 共享工厂函数而非继承 | 原因: Lua无类继承，工厂函数模式更简洁、更Lua风格
+
+【涉及文件】
+  - scripts/main.lua (修改: iOS dt修正)
+  - scripts/widgets/PauseMenu.lua (修改: 导出4个共享工厂函数)
+  - scripts/battle/BattlePauseModal.lua (修改: 复用共享面板)
+  - scripts/screens/TitleScreen.lua (修改: 复用共享面板)
+  - scripts/core/ScreenManager.lua (修改: 微调)
+  - scripts/widgets/PerfMonitor.lua (修改: 增强监控)
+
+【遗留问题】
+  - 无
+
+================================================================================
+  ⚠️ 格式变更通知 (2026-03-28)
+  从 #037 起，迭代日志改为 commit message 级别的简要记录。
+  创意决策、遗留问题、详细讨论等内容记录在开发日记/周报中。
+  迭代日志仅记录：日期、标签、摘要、涉及文件。
+================================================================================
+
+── #037 ── 2026-03-24 ── Git 推送跑通 + 项目级 skill 安装 ──
+【标签】#发布部署 #工具系统
+【摘要】Git 推送 Gitee 跑通（代理配置）；新增 19 个项目级 skill（api-guard/developer-care/materials 等）
+【涉及文件】maker-skills/（14个全局skill）、project-skills/（19个项目级skill）
+
+── #038 ── 2026-03-25 ── 字体系统升级 + filter-repo 灾难恢复 ──
+【标签】#架构重构 #BUG修复
+【摘要】
+  1. 字体系统从单字族 GlowSansSC 升级为 6 字族（sans=AlibabaPuHuiTi + heiti/fun/wenkai/fangsong/fangzheng）
+  2. Twemoji 预热机制：主线程预注册 + 首帧渲染预热 + 10 字体 fallback 注册（~70 行）
+  3. git filter-repo 事故：误删 76 张图片 + 92 个音频，紧急恢复
+  4. 创建项目级 CLAUDE.md（Git 安全禁令 + skill 路径规范）
+【涉及文件】scripts/main.lua、assets/Fonts/（6 个字体文件替换）、CLAUDE.md
+
+── #039 ── 2026-03-26 ── 新手教程战斗气泡大改 + encourage/V12 触发 BUG 修复 ──
+【标签】#战斗机制 #BUG修复
+【摘要】
+  1. SpeechBubble 新增 autoDismiss 模式（打字完成后不等点击，由外部控制关闭时机）
+  2. encourage 触发条件修复：从 STEP.RHYTHM 分支内移至全局，missTotal>=5 时触发（任意 step）
+  3. V12 容错教学触发修复：改为 beat 级 miss 计数（rhythmMissTotal）而非回合级
+  4. 阶段D文案同步到 TutorialDialogues.lua
+【涉及文件】scripts/battle/TutorialController.lua、scripts/widgets/SpeechBubble.lua、scripts/data/TutorialDialogues.lua
+
+── #040 ── 2026-03-26 ── 日记/周报 skill 升级 + 云端推送操作手册 ──
+【标签】#文档同步 #工具系统
+【摘要】8 篇日记合并为 3 篇周报（W11/W12/W13）；daily-dev-diary skill 新增自动周报合并功能；新增云端推送操作手册
+【涉及文件】docs/dev-diary/weekly/（3 篇周报）、project-skills/daily-dev-diary/SKILL.md
+
+================================================================================
+  ⚠️ 以下为旧会话各自追加的详细条目（编号混乱，与上方 #001~#036 有重复）。
+  保留仅供参考，不作为正式迭代记录。正式记录以上方编号连续的条目为准。
+  TODO: 下次整理时可归档到 docs/归档/
+================================================================================
+
+--------------------------------------------------------------------------------
+迭代 #037 | 2026-03-23 | v1.24.4
+--------------------------------------------------------------------------------
+【标签】#BUG修复 #UI交互 #新手引导 #音频节奏
+【摘要】PracticeMode 第二轮测试 4-bug 修复：点击区域/蓄力槽/语音崩溃/语音排队
+
+【详细内容】
+  1. Bug1 - 跟拍按钮点击区域太小：
+     - 原因：rhythmZone 和 rhythmFrame 的 overflow="hidden" 裁剪了按钮的可点击区域
+     - 修复：applySubtraction 中将两者 overflow 设为 "visible"
+
+  2. Bug2 - 技能拍无视觉反馈 + 蓄力槽 + 准备条件改为双条件：
+     - registerSkillHit 新增 NotifyHit 调用（触发轨道变色和浮字特效）
+     - SKILL 阶段自动创建蓄力槽面板（复用 BattleUIBuilder.CreateChargeSlots）
+     - 准备条件从 10 跟拍改为 15 跟拍 + 3 蓄力双条件
+     - 新增 chargeCount 状态跟踪，命中时更新蓄力槽 UI
+
+  3. Bug3 - StopSoundType nil 崩溃 + 语音时序：
+     - audio:StopSoundType("Effect") 不存在，替换为 AudioManager.StopAllSFX 安全调用
+     - 准备语音改为 interrupt 模式立即播放（不入队列）
+     - exitTimer 从硬编码 3.5 改为 VOICE_DURATION.ready + 0.5 动态计算
+
+  4. Bug4 - 语音排队/打断机制：
+     - updateVoiceQueue(dt) 接入 Update 主循环（正常更新和退出倒计时两个路径）
+     - 退出期间字幕和语音队列继续更新，确保 ready 语音完整播放
+
+  5. Destroy 清理：新增 practiceChargePanel 移除
+
+【BUG编号】BUG-37(overflow裁剪点击区域) BUG-38(StopSoundType不存在) BUG-39(语音排队未接入Update)
+【创意决策】
+  - 决策: 蓄力槽独立创建而非复用原 playerInfoPanel 内的 | 原因: 原蓄力槽在被隐藏的面板内，PracticeMode 需要独立显示
+  - 决策: 准备条件改为双条件(15+3) | 原因: 用户要求，让玩家同时体验跟拍和蓄力两种操作
+
+【涉及文件】
+  - scripts/tutorial/PracticeMode.lua (4-bug修复, ~880行)
+
+【遗留问题】
+  - 跟拍轨道视觉特效(BattleTextFX)是否正确渲染需测试确认
+
+
+── 迭代 #029 ── 2026-03-18 ── i18n Phase 3 战斗反馈字符串国际化 ──
+【标签】#架构重构 #UI交互
+【概述】完成 i18n Phase 3：4 个战斗模块全部字符串替换为 T() 调用，构建通过
+【详细变更】
+  ▸ 国际化 (i18n):
+  - [修改] scripts/battle/TutorialController.lua
+    · GetActionHint() 3 个教学提示字符串 → T("tutorial.hint_*")
+  - [修改] scripts/battle/BattleUIBuilder.lua
+    · 10 个 UI 字符串（技能描述/玩家名/意图/回合/阶段等）→ T("battle_ui.*")
+    · 带参数模板：attack_small_desc/attack_big_desc 使用 {base}/{bonus}
+    · INTENT_ICONS 表中的图标 fallback 文字保留不提取
+  - [修改] scripts/battle/BattleResolver.lua
+    · ResolveBattle(): ~36 个战斗反馈字符串 → T("battle.*")
+      包括护盾吸收/伤害/蓄力/防御/特殊效果（死亡一击/幽灵/双颈/合成器等）
+    · ResolveEnemyOnly(): ~18 个字符串（超时/跟拍失败/攻击/防御/蓄力不足回退等）
+    · ShowBattleResult(): 5 个字符串（胜利/淘汰/安可回复/失败反馈）
+    · 动态 intentName 通过 T("action.attack_small")/T("action.attack_big") 嵌套
+    · damageMods/defendMods 的动态 m.name（技艺/乐器名）保留为数据不提取
+  - [修改] scripts/battle/BattlePauseModal.lua (前一会话已完成)
+    · 5 个暂停菜单字符串 → T("battle_pause.*")
+
+  ▸ key 校验:
+  - zh.json 共 234 个 key，代码引用 232 个，0 个缺失
+  - 2 个孤儿 key（action.charge / action.defend）为对称性预留，不删除
+
+【创意决策】
+  - 决策: 数据表中的技艺/乐器名（m.name）不提取 | 原因: 属于游戏数据而非 UI 文案
+  - 决策: INTENT_ICONS fallback 文字("音"/"奏"/"鸣"/"静")不提取 | 原因: 与图标路径绑定
+
+【涉及文件】
+  - scripts/battle/TutorialController.lua (修改)
+  - scripts/battle/BattleUIBuilder.lua (修改)
+  - scripts/battle/BattleResolver.lua (修改)
+  - scripts/battle/BattlePauseModal.lua (修改, 前会话)
+  - scripts/i18n/zh.json (Phase 3a 新增 86 key, 前会话)
+
+【遗留问题】
+  - Phase 4 文档同步已完成，i18n 全项目覆盖基本完成
+  - 剩余未提取: 数据层中文（技艺/乐器/怪物名称）、GM/调试字符串
+
+--------------------------------------------------------------------------------
+迭代 #043 | 2026-03-28 | v1.22.0
+--------------------------------------------------------------------------------
+【标签】#架构重构 #UI交互
+【摘要】FontStyleConfig 字体编辑系统 — 16个文本角色 × 9种字体族，DataOverride 持久化 + MaterialEditOverlay Tab 编辑
+
+【详细内容】
+  1. 新增 FontStyleConfig 模块 (scripts/core/FontStyleConfig.lua):
+     - 集中管理16个文本角色的字体样式 (face + size)
+     - 4个屏幕: battle(8角色)、map(3)、title(1)、loading(4)
+     - 9种字体族: sans/heiti/display/impact/fun/wenkai/mono/serif/fangsong
+     - API: Register(roleKey, face, size) / Get(roleKey) → {face, size}
+     - 通过 DataOverride "fontStyle" namespace 持久化覆盖
+
+  2. DataOverride 新增 fontStyle namespace:
+     - state_.overrides.fontStyle = { [roleKey] = { fontFamily, fontSize } }
+     - 与现有 skills/instruments/enemies 等 namespace 并列
+
+  3. 9个 NanoVG widget 接入 FSC (每个文件 require + Register + nvgFontFace 替换):
+     - BattleTextFX.lua: battle.judgment
+     - FloatingTextWidget.lua: battle.damage
+     - BattleLogWidget.lua: battle.log + battle.log_headline
+     - BattleStatusBar.lua: battle.status
+     - BattleSideAnnounce.lua: battle.announce
+     - RhythmTrackV3.lua: battle.rhythm_combo + battle.rhythm_info
+     - MapGraphWidget.lua: map.node_icon + map.node_label + map.layer
+     - LoadingScreen.lua: loading.title + loading.percent + loading.tip + loading.complete
+     - TitleBackgroundWidget.lua: title.note_decor
+
+  4. MaterialEditOverlay Tab 切换改造:
+     - 新增三 Tab: 材质 / 字体 / 布局
+     - Tab 栏插入标题栏与元素选择行之间
+     - 字体 Tab: 按屏幕分组折叠手风琴，每个角色可切换字体族(prev/next) + 字号滑条(6-48)
+     - 布局 Tab: 从 rebuildScrollContent 提取为独立 buildLayoutTabContent()
+     - 元素选择行仅材质 Tab 可见
+     - 关闭时重置 currentTab_/elementRow_/tabBtns_
+
+【涉及文件】
+  - scripts/core/FontStyleConfig.lua (新增, ~130行)
+  - scripts/core/DataOverride.lua (fontStyle namespace)
+  - scripts/widgets/MaterialEditOverlay.lua (Tab改造, 1446行)
+  - scripts/widgets/BattleTextFX.lua, FloatingTextWidget.lua, BattleLogWidget.lua,
+    BattleStatusBar.lua, BattleSideAnnounce.lua, RhythmTrackV3.lua,
+    MapGraphWidget.lua, TitleBackgroundWidget.lua (FSC接入)
+  - scripts/screens/LoadingScreen.lua (FSC接入)
+
+【遗留问题】
+  - 无
+
+迭代 #043.1 | 2026-03-28 | v1.22.3
+--------------------------------------------------------------------------------
+【标签】#BUG修复
+【摘要】字体编辑器对标题按钮文字无效 — 回退浮动音符误改 + 按钮fontFamily绑定FSC
+
+【详细内容】
+  根因诊断：
+  - 用户反馈"调不动"指的是标题画面的按钮文字(继续比赛/游戏规则/图鉴等)，
+    不是浮动音符粒子
+  - 按钮文字通过 UI.Label 渲染，创建时未设置 fontFamily，始终用默认 "sans"
+  - FSC 的 title.note_decor 角色只控制浮动音符(NanoVG)，按钮文字无对应角色
+
+  修复：
+  1. TitleScreen.lua: 新增 FSC require + Register("title.btn_text", "sans", 14)
+  2. TitleScreen.lua: 按钮文字 UI.Label 创建时读取 FSC.Get("title.btn_text").face
+     作为 fontFamily 属性，字体编辑器修改即时生效
+  3. FontStyleConfig.lua: LABELS 新增 "title.btn_text" = "按钮文字"
+  4. FontStyleConfig.lua: SCREEN_ROLES.Title 添加 "title.btn_text"
+  5. TitleBackgroundWidget.lua: 回退之前的误改(NOTE_CHARS恢复音乐符号，移除sizeScale)
+  6. MaterialEditOverlay.lua: 清理 debug 日志
+
+【涉及文件】
+  - scripts/screens/TitleScreen.lua (FSC绑定按钮fontFamily)
+  - scripts/core/FontStyleConfig.lua (新增title.btn_text标签+屏幕映射)
+  - scripts/widgets/TitleBackgroundWidget.lua (回退误改)
+  - scripts/widgets/MaterialEditOverlay.lua (清理debug日志)
+
+【遗留问题】
+  - 无
+
+迭代 #045 | 2026-03-30 | v1.24.0
+--------------------------------------------------------------------------------
+【标签】#FSC #UI修复 #架构优化
+【摘要】FSC编辑器字体全屏幕实时刷新 + 字体默认值固化 + COMBO图层提升
+
+【详细内容】
+  1. 字体默认值固化（15个覆盖→代码默认值）:
+     用户在FSC编辑器中调整的15个字体覆盖，全部固化为Register/RegisterBatch代码默认值。
+     涉及8个文件: BattleUIBuilder, BattleTextFX, FloatingTextWidget, BattleSideAnnounce,
+     RhythmTrackV3, TitleScreen, TitleBackgroundWidget, RewardScreen。
+     关键变更: judgment→fun/26, damage→impact/25, announce→heiti/15,
+     rhythm_combo→fun/29, player/enemy_name→wenkai/16, round→fangsong, btn_text→impact/19等。
+
+  2. FSC全局自动刷新机制:
+     - FontStyleConfig新增: SCREEN_TO_REGISTER映射（SCREEN_ROLES key→ScreenManager注册名）
+     - FontStyleConfig新增: roleToScreen_反查表（roleKey→screenKey，自动构建）
+     - FontStyleConfig新增: SetupAutoRefresh() + MarkSelfManaged() API
+     - ScreenManager集成: SetupFSCAutoRefresh()，1帧防抖后无动画重建当前屏幕
+     - BattleScreenV2标记MarkSelfManaged（保留精细Listen）
+     - ShopScreen迁移到全局机制（移除空Listen）
+     效果: 编辑器改任意屏幕字体→当前屏幕自动重建→即时看到效果
+
+  3. COMBO文本位置和图层调整:
+     - comboY: l.y+l.h-24 → l.y+l.h-84（上移60px）
+     - rhythmOverlay zIndex: 2 → 20（高于playerPortrait=10和playerInfoPanel=15）
+
+  4. 技艺按钮防换行:
+     - descLabel添加flexShrink=0 + whiteSpace="nowrap"
+     - container添加overflow="visible"
+
+【涉及文件】
+  - scripts/core/FontStyleConfig.lua (全局自动刷新机制, ~86行新增)
+  - scripts/core/ScreenManager.lua (FSC集成, 防抖刷新)
+  - scripts/main.lua (SetupFSCAutoRefresh调用)
+  - scripts/battle/BattleUIBuilder.lua (默认值固化+按钮防换行+zIndex调整)
+  - scripts/screens/BattleScreenV2.lua (MarkSelfManaged)
+  - scripts/screens/ShopScreen.lua (迁移到全局FSC刷新)
+  - scripts/screens/RewardScreen.lua (默认值固化)
+  - scripts/screens/TitleScreen.lua (默认值固化)
+  - scripts/widgets/BattleTextFX.lua (默认值固化)
+  - scripts/widgets/FloatingTextWidget.lua (默认值固化)
+  - scripts/widgets/BattleSideAnnounce.lua (默认值固化)
+  - scripts/widgets/RhythmTrackV3.lua (默认值固化+COMBO位置调整)
+  - scripts/widgets/TitleBackgroundWidget.lua (默认值固化)
+
+【遗留问题】
+  - 无
+
+迭代 #044 | 2026-03-29 | v1.23.0
+--------------------------------------------------------------------------------
+【标签】#架构重构 #UI交互
+【摘要】FSC 全屏幕接入 — 14个UI文件全部接入FontStyleConfig，~160个文本角色可独立编辑
+
+【详细内容】
+  用户提出4个系统性问题:
+  1. 13个屏幕中9个显示"暂无字体角色"（无FSC角色注册）
+  2. 已注册屏幕中大量文本元素未被FSC覆盖
+  3. 跨屏幕字体污染（修改一个屏幕影响另一个）
+  4. 字体保存不持久（切换屏幕后丢失）
+
+  修复方案分5个优先级:
+  P0: 保存/关闭bug修复
+    - doSave() 新增 DataOverride.SaveNow() 调用（之前只存UMC不存字体）
+    - Close() 新增 fontSnapshot_ 回滚（之前只回滚UMC快照）
+
+  P1: FSC v2 — 注册表扩展 + 变更通知机制
+    - SCREEN_ROLES 覆盖全部13个屏幕
+    - LABELS 扩展至~160个角色标签
+    - 新增 RegisterBatch() 批量注册辅助函数
+    - 新增 Listen/Unlisten/NotifyChange 通知机制（UI.Label动态响应编辑器修改）
+
+  P2: 14个文件逐一接入FSC（5个并行agent执行）
+    - BattleUIBuilder.lua: 12个battle角色, 14处替换
+    - ShopScreen.lua: 11个shop角色, 13处替换 + Listen/Unlisten动态更新
+    - RewardScreen.lua: 19个reward角色, 28处替换
+    - EventScreen.lua: 6个event角色, 5处替换
+    - RestScreen.lua: 8个rest角色, 11处替换
+    - CodexScreen.lua: 8个codex角色, 14处替换
+    - TutorialEventScreen.lua: 4个tutorial角色, 4处替换(保留mobile分支)
+    - PauseMenu.lua: 3个pause角色(section/label/hint), 29处替换
+    - CareerModal.lua: 4个career角色, 27处替换
+    - MapScreen.lua: 复用nav角色, 27处替换
+    - NavigationOverlay.lua: 扩展至6个nav角色(+legend_icon/legend_label/close_btn)
+    - EncyclopediaModal.lua: 13处替换
+    - SkillTooltipWidget.lua: NanoVG文本FSC接入
+    - BattlePauseModal.lua: 11处替换
+
+  P3: MaterialEditOverlay 编辑器触发通知
+    - 字体切换/字号滑条/单角色重置/全部重置 4处添加 FSC.NotifyChange()
+
+  构建验证: 全部通过，无语法错误
+
+【涉及文件】
+  - scripts/core/FontStyleConfig.lua (v2重写, RegisterBatch/Listen/Unlisten/NotifyChange)
+  - scripts/core/DataOverride.lua (SaveNow调用)
+  - scripts/widgets/MaterialEditOverlay.lua (P0修复+P3通知)
+  - scripts/battle/BattleUIBuilder.lua (FSC接入)
+  - scripts/battle/BattlePauseModal.lua (FSC接入)
+  - scripts/screens/ShopScreen.lua (FSC接入+Listen)
+  - scripts/screens/RewardScreen.lua (FSC接入)
+  - scripts/screens/EventScreen.lua (FSC接入)
+  - scripts/screens/RestScreen.lua (FSC接入)
+  - scripts/screens/CodexScreen.lua (FSC接入)
+  - scripts/screens/TutorialEventScreen.lua (FSC接入)
+  - scripts/screens/MapScreen.lua (FSC接入)
+  - scripts/widgets/PauseMenu.lua (FSC接入)
+  - scripts/widgets/CareerModal.lua (FSC接入)
+  - scripts/widgets/NavigationOverlay.lua (FSC接入, 3新角色)
+  - scripts/widgets/EncyclopediaModal.lua (FSC接入)
+  - scripts/widgets/SkillTooltipWidget.lua (FSC接入)
+
+【遗留问题】
+  - 无
+
+迭代 #042 | 2026-03-19 | v1.21.2
+--------------------------------------------------------------------------------
+【标签】#UI美化 #DrawingMachine #BUG修复
+【摘要】覆盖存档确认弹窗高级材质改造 — D.styled三层组合 + 音符花纹边框 + 修复两个基础设施BUG
+
+【详细内容】
+  1. 弹窗材质升级（TitleScreen 确认覆盖存档弹窗）:
+     - 从简单的 preset = "哥特-暗金" 升级为 D.styled("dialog_warning", "focused", {...})
+     - 三层组合：语义预设(橙警告对话框) + 技法(暗角聚焦) + 手动微调
+     - 参数定制：hue=15红橙色调, sat=65中高饱和, bright=28, 暗角+内发光+对角渐变
+     - 音符花纹边框：tpBorderTexType=12(music_note_frame), 暖橙色染色(hue=25)
+     - 按钮样式：backgroundImage="image/btn_rect_frame.png" + borderWidth=0，去除线框感
+
+  2. BUG修复 — UMC.get 合并冲突（BUG-55）:
+     - 症状：D.styled 的 dmParams 不生效，视觉始终是哥特暗金
+     - 根因：UMC.get() 合并 CONFIG + OVERRIDES 时，CONFIG 的 preset 字段残留，
+       refreshDMConfig 的 if-elseif 链中 cfg.preset 优先于 cfg.dmParams
+     - 修复：从 CONFIG["title.modalContent"] 中移除 preset 字段
+     - 教训：UMC.get 是浅合并（pairs遍历），不会自动清除冲突字段
+
+  3. BUG修复 — ApplyDMBackground scissor 裁剪花纹边框（BUG-56）:
+     - 症状：tpBorderTexEnable=true 但花纹边框不可见
+     - 根因：ApplyDMBackground 在渲染前设置 nvgIntersectScissor 精确裁剪到 modal 矩形，
+       但花纹边框是向外延伸的九宫格装饰(ox = x - slL - offset)，被裁掉
+     - 修复：检测 tpBorderTexEnable 时动态计算 borderTexMargin，扩大 scissor 区域
+     - 教训：NanoVG scissor + 向外延伸装饰 = 必须预留边距
+
+【创意决策】
+  - 决策: 用 music_note_frame 边框 | 原因: 音乐节奏游戏主题一致性
+  - 决策: D.styled 三层组合而非简单选 preset | 原因: 用户要求"用到学到的新技能，精益求精"
+
+【涉及文件】
+  - scripts/screens/TitleScreen.lua (覆盖存档弹窗材质 + UMC.overrideQuiet 调用)
+  - scripts/core/UIMaterialConfig.lua (title.modalContent CONFIG 移除 preset)
+  - scripts/widgets/PauseMenu.lua (ApplyDMBackground scissor 边距扩展)
+
+【遗留问题】
+  - 无
+
+迭代 #041 | 2026-03-17 | v1.18.1
+--------------------------------------------------------------------------------
+【标签】#BUG修复 #性能优化
+【摘要】修复 DWP 资源列表 UTF-8 编码损坏 + 下载失败显式报错 + 全量转义清理
+
+【详细内容】
+  1. ALL_RESOURCES UTF-8 编码修复（根因）:
+     - 240 个资源路径中，26 个条目的中文文件名以 Lua \NNN 转义序列存储，
+       其中 24 个图片 + 1 个音频的 UTF-8 字节已损坏（如 \229\166\130 应为 \229\166\136）
+     - 损坏导致 DownloadManager 无法匹配实际文件 → 下载失败 → 引擎返回 1×1 占位符
+     - 1×1 占位符被 ImageCache.GetSize() 读取 → backgroundFit="contain" 布局计算错误
+       → 商店/事件屏立绘被压扁为细线（用户报告的"肖像压扁"问题）
+     - 另发现 1 个文件名拼写错误：平灵风格 → 幽灵风格，精苡 → 精英
+
+  2. 下载失败显式报错:
+     - 下载回调中新增逐文件检查：遍历 ALL_RESOURCES，用 cache:Exists() 检测每个资源
+     - 缺失资源逐个打印 ERROR 日志，附带具体路径
+     - 汇总打印缺失总数，不再静默使用占位符
+
+  3. 全量转义序列清理:
+     - 将剩余 66 个有效但不可读的 \NNN 转义序列也转为可读中文
+     - 清理 LoadingScreen UI 文本中的转义：提示文字、重试按钮、音符/星火符号
+     - 最终结果：整个 scripts/ 目录零 \NNN 转义序列残留
+
+【BUG编号】BUG-54（DWP资源列表UTF-8编码损坏导致肖像压扁）
+【创意决策】
+  - 决策: 全量转换所有转义为可读中文（含未损坏的） | 原因: 可维护性，避免未来编辑时再次引入损坏
+  - 决策: 失败时逐文件报错而非仅报总数 | 原因: 用户明确要求"下到就是下到，没下到就报错"
+
+【涉及文件】
+  - scripts/screens/LoadingScreen.lua (ALL_RESOURCES 240条路径修复 + 下载回调增强 + UI文本清理)
+
+【遗留问题】
+  - 无
+
+
+================================================================================
+迭代 #037 — DWP（边下边玩）实验与放弃
+================================================================================
+
+【日期】2026-03-16 ~ 2026-03-17
+【标签】#DWP #性能 #失败记录
+【概述】
+  尝试接入引擎 DWP (Download While Playing) 机制以缩短 TapTap 加载时间，
+  经过多轮实验后确认与本项目不兼容，最终放弃并回退。
+
+【背景】
+  ▸ 项目素材约 120MB（图片为主的 2D 游戏），TapTap 加载较慢
+  ▸ 用户朋友建议"先加载而不是预加载"，即 DWP 模式
+  ▸ DWP 原理：resources.json 设 preload_groups: [] → 引擎不预加载资源，
+    运行时按需下载，下载完成前返回 1x1 白色占位纹理 / 静音占位音频
+
+【实验过程】
+
+  ▸ 第一轮：基础接入
+    · 修改 resources.json: preload_groups: ["default"] → preload_groups: []
+    · 调用 ObserveDownloads API 监控下载进度
+    · 问题: ObserveDownloads 回调签名理解错误
+      - 错误假设: onProgress(progressTable) — 一个表
+      - 实际签名: onProgress(completedCount, totalCount, completedBytes) — 三个独立数字
+      - onComplete(completedBytes) — 一个数字
+    · 修复回调签名后下载监控正常
+
+  ▸ 第二轮：Boot 加载界面
+    · 在 ScreenTransition.lua 中新增 boot 状态和 NanoVG 进度条
+    · main.lua 启动后先调用 StartBoot()，等 DWP 下载完再进入游戏
+    · 问题: 移动端黑屏，进度条不显示
+      - 根因: Boot 模式的 NanoVG 渲染依赖 UI.GetWidth()/GetHeight()，
+        但 boot 在 Init() 之后立即启动，UI 尚未完成首帧渲染，
+        W=0, H=0 导致所有绘制在 0x0 画布上
+
+  ▸ 第三轮：平台检测分流
+    · Web 平台文件已在 VFS 中，无需 DWP → 跳过 boot 直接进游戏
+    · 移动端保留 boot → 等下载完再进
+    · 问题: Web 端仍然表现异常（UI 图片显示为白色占位）
+      - 根因分析（关键发现）：
+        preload_groups: [] 不仅影响下载时机，而是改变了**引擎级资源分类**。
+        引擎在 GetResource() 时检查资源是否属于 preload group：
+        · 属于 preload group → 正常加载（从 VFS/磁盘读取真实文件）
+        · 不属于任何 preload group → 标记为 DWP 资源 → 返回占位纹理
+        这个判断是平台无关的。即使 Web 端文件已在 VFS 中，
+        引擎仍然走 DWP 占位路径，返回 1x1 白色纹理。
+        平台检测（跳过 boot）无法解决这个问题，因为问题出在 GetResource() 层面。
+
+  ▸ 第四轮：移动端 hold 阶段等待
+    · Web 端跳过 DWP，移动端在 ScreenTransition hold 阶段等待下载完成
+    · 用 ObserveDownloads 轮询，下载完再放行进入目标画面
+    · 问题: 移动端仍然黑屏无进度条（Boot NanoVG 渲染 0x0 问题未解）
+
+【最终结论】
+  DWP 机制与本项目不兼容，原因：
+  1. **引擎级占位机制**：preload_groups: [] 让所有媒体资源在 GetResource() 时
+     返回 1x1 占位纹理，这对 2D 图片密集型游戏是致命的 — 所有 UI/角色/背景
+     都变成白色方块，直到资源真正下载完成并热替换
+  2. **热替换不可靠**：资源热替换后 NanoVG 纹理句柄需要重新创建，
+     现有的 DrawingMachine 等模块没有"资源就绪后刷新"的机制
+  3. **Boot 渲染困难**：DWP 启动阶段 UI 系统尚未初始化，
+     NanoVG 渲染无法获取正确的画布尺寸
+
+【回退操作】
+  · resources.json 恢复为 preload_groups: ["default"]
+  · ScreenTransition.lua 删除所有 DWP/Boot 相关代码：
+    - 删除状态变量: holdPhase_, screenReady_, bootMode_, bootProgress_ 等 12 个
+    - 删除函数: resetDwpState(), startDwpObservation(), isDwpDone(),
+      OnScreenReady(), StartBoot()
+    - 恢复 hold 状态为简单计时器
+    - 删除 boot 状态的 NanoVG 进度条渲染
+    - 删除 Init() 中的 isWebPlatform_ 检测
+  · main.lua 删除 StartBoot() 调用
+  · ScreenManager.lua 删除 OnScreenReady() 调用
+
+【经验教训】
+  1. DWP 适合 3D 游戏（少量大模型，可逐个加载）或资源较少的游戏
+  2. DWP 不适合 2D 图片密集型游戏（大量小图片，全部变白色占位不可接受）
+  3. preload_groups 不只是"下载时机"开关，它改变了引擎的资源分类逻辑
+  4. 优化加载时间应该从**压缩素材体积**入手（见迭代 #038），而非 DWP
+
+【涉及文件】
+  - .project/resources.json（回退）
+  - scripts/core/ScreenTransition.lua（大量删减）
+  - scripts/main.lua（删除 StartBoot 调用）
+  - scripts/core/ScreenManager.lua（删除 OnScreenReady 调用）
+
+【遗留问题】
+  - 加载时间优化仍未解决，需从素材压缩/裁剪入手
+
+
+================================================================================
+迭代 #038 — 素材体积优化（清理重复文件 -52MB）
+================================================================================
+
+【日期】2026-03-17
+【标签】#资源优化
+【概述】
+  清理 assets/image/ 中的重复和未引用文件，总计释放约 52MB 空间。
+
+【详细改动】
+  ▸ 删除 11 对 jpg/png 重复文件（代码只引用 .jpg，.png 未被使用）:
+    · canye.png, new one.png, oldshop.png, senior.png, shop.png,
+      starting_compressed.png, studio.png, tiantai.png,
+      售货机.png, 对抗.png, 转学生事件.png
+    · 节省约 44MB
+
+  ▸ 删除 3 个未被代码引用的大文件:
+    · starting.png (4.5MB) — starting_compressed.jpg 的未压缩原图
+    · title_background.png (1.9MB) — 错放位置的重复文件
+    · 即兴.png (1.9MB) — 未使用的技能图标
+    · 节省约 8MB
+
+  ▸ assets/image/ 从 161MB 降至约 109MB
+
+【检查方法】
+  · grep -r 搜索所有 scripts/ 中的图片引用，确认只有 .jpg 被代码使用
+  · 逐一确认 .png 无任何代码引用后才删除
+
+【涉及文件】
+  - assets/image/（删除 14 个文件）
+
+【遗留问题】
+  - .tmp/ 目录有 145MB 上传的学习参考图片，未被代码引用，不影响构建，待决策是否清理
+
+
+================================================================================
+迭代 #039 — 强化 developer-care 自动触发 + 精华 AI 工作流
+================================================================================
+
+【日期】2026-03-17
+【标签】#AI工作流
+【概述】
+  developer-care（开发者关怀）skill 在新会话中不自动触发时间检查，
+  需要用户手动提醒。分析原因后通过三层强化解决，并整理精华 AI 工作流。
+
+【问题分析】
+  · Skill 的 description 字段虽然出现在 system prompt 的 Available skills 列表中，
+    但只是 AI "看到" 的参考信息，不等于 AI 会主动执行
+  · SKILL.md 完整内容只在 AI 调用 Skill 工具后才加载
+  · developer-care 的触发规则写在 SKILL.md 里 → AI 不调用就看不到 → 不执行
+
+【解决方案（三层保障）】
+  1. **项目级 CLAUDE.md**（新建 /workspace/CLAUDE.md）
+     - 每个会话必定加载到 system prompt，强制可见
+     - 包含时间检查的触发条件和提醒规则
+  2. **dev-acceptance-sop S3 嵌入**
+     - 在 S3"通知预览"步骤中强制先 `date` 检查时间
+     - 每次代码完成构建后自动触发
+  3. **精华 AI 工作流**
+     - 将 18 个 skill + docs 文档的核心规则提炼为 159 行 / 6.4 KB
+     - 分四部分：AI 自动行为 / AI 主动提醒 / 高效沟通指南 / 品质评估速查
+
+【涉及文件】
+  - /workspace/CLAUDE.md（新建，精华工作流）
+  - .claude/skills/dev-acceptance-sop/SKILL.md（S3 嵌入时间检查）
+  - .claude/skills/developer-care/SKILL.md（description 更新）
+  - docs/dev-diary/session-meta.json（更新进度）
+
+【遗留问题】
+  - 需要在新会话中验证 developer-care 是否真的自动触发
+
+
+================================================================================
+迭代 #040 — DWP 重新实现：LoadingScreen UI Widget 方案
+================================================================================
+
+【日期】2026-03-17
+【标签】#性能优化 #DWP #UI交互
+【概述】
+  重新实现 DWP（边下边玩），解决迭代 #037 中失败的根本原因。
+  新方案：用 UI Widget + NanoVG 渲染 LoadingScreen，
+  通过 cache:DownloadResources() 主动下载全部资源，
+  下载完成后才切换到 TitleScreen，确保玩家永远看不到 DWP 占位符。
+
+【#037 失败原因回顾】
+  1. Boot 阶段用 nvgCreate(1) 创建独立 NanoVG 上下文，Web/WebGL 上冲突导致拉伸
+  2. Boot 在 UI.Init() 之前启动，画布尺寸 0x0 导致移动端黑屏
+  3. LoadingScreen 未主动触发资源下载，2 秒快速跳过逻辑导致直接进入 TitleScreen
+
+【新方案（本次实现）】
+  ▸ 架构变更：
+    · LoadingScreen 改用 UI.Widget:Extend("LoadingWidget") 模式
+    · NanoVG 渲染通过 Render(nvg) 回调获取 UI 系统内部上下文，不再创建独立上下文
+    · Create() 返回 UI.Panel 包裹 LoadingWidget（非 nil），ScreenManager 正常管理
+    · UI.Init() 在 main.lua Start() 中先于 ScreenManager.Switch("loading") 调用，
+      确保 "sans" 字体和 NanoVG 上下文可用
+
+  ▸ 资源下载：
+    · 编写 ALL_RESOURCES 清单，列举全部 ~170 个媒体文件路径
+    · 调用 cache:DownloadResources(ALL_RESOURCES, onComplete, onProgress)
+    · onProgress 更新进度条，onComplete 设标志位
+    · 仅当 downloadDone_ AND displayProgress_ >= 0.99 时才切换到 TitleScreen
+    · 移除旧的 2 秒快速跳过逻辑
+
+  ▸ NanoVG 渲染（纯程序化，无媒体依赖）：
+    · 紫色渐变背景
+    · 浮动音符粒子动画
+    · "节拍前夜" 标题文字
+    · 带发光效果的进度条 + 百分比
+    · 提示文字 + 超时重试按钮
+
+  ▸ resources.json 配置：
+    · preload_groups: [] — 启用 DWP，初始加载仅 ~1.8MB 脚本
+
+【涉及文件】
+  - scripts/screens/LoadingScreen.lua（重写，607行）
+  - scripts/main.lua（新增 LoadingScreen 注册和初始屏幕切换）
+  - .project/resources.json（preload_groups: []）
+
+【遗留问题】
+  - 待用户验证 Web 端是否仍拉伸
+  - ALL_RESOURCES 清单中部分路径可能已过时（已删除的素材），需实测确认
+
+
+================================================================================
+迭代 #035 — 代码模块化拆分(SkillInstrumentEngine + BattleUIBuilder)
+================================================================================
+
+【日期】2026-03-15
+【标签】#重构 #模块化
+【概述】
+  将两个超长文件拆分为5个模块，采用"子模块注入+主模块代理"模式，
+  调用方零改动，行为完全一致。
+
+【详细改动】
+  ▸ SkillInstrumentEngine.lua (1172→869行, -303行):
+    · 提取 RhythmModifiers.lua (121行): GetBPMMultiplier/GetHitWindowMultiplier/
+      GetPerfectWindowRatio/ShouldShowPerfectEffects/GetV2Windows 共5个纯计算函数
+    · 提取 DamageDefenseCalc.lua (303行): ModifyPlayerDamage/ModifyPlayerDefend
+      共2个伤害防御钩子函数
+    · 主模块新增 helpers_ 表注入依赖 + require + init + 代理挂载
+
+  ▸ BattleUIBuilder.lua (1379→1080行, -299行):
+    · 提取 BattleLoadoutIcons.lua (334行): 装备图标工厂全部7个函数
+      (ClearLoadoutIconRegistry/_FormatItemTooltipLines/_ShowLoadoutTooltip/
+       _MakeLoadoutIcon/_MakeLoadoutRow/BuildEnemyLoadoutPanel/BuildPlayerLoadoutPanel)
+    · 主模块 require + init(isMobile) + 代理挂载到 BattleUIBuilder 表
+
+【架构模式】
+  - 子模块通过 M.init(helpers) 接收内部工具函数，不反向 require 主模块
+  - 主模块通过 Engine.Fn = SubModule.Fn 代理挂载，外部调用方无感知
+  - Lua require 缓存保证模块只加载一次
+
+【创意决策】
+  - 决策: 注入+代理而非直接 require 主模块 | 原因: 避免循环依赖
+  - 决策: 不拆分 BattleScreenV2 | 原因: 29个函数共享闭包状态(battle_/ui_/timer)耦合过紧
+  - 决策: 按风险从低到高顺序执行 | 原因: RhythmModifiers(0外部调用)→BattleLoadoutIcons(全内部)→DamageDefenseCalc(7处外部调用)
+
+【涉及文件】
+  - scripts/battle/SkillInstrumentEngine.lua (修改, 1172→869行)
+  - scripts/battle/RhythmModifiers.lua (新增, 121行)
+  - scripts/battle/DamageDefenseCalc.lua (新增, 303行)
+  - scripts/battle/BattleUIBuilder.lua (修改, 1379→1080行)
+  - scripts/battle/BattleLoadoutIcons.lua (新增, 334行)
+
+【遗留问题】
+  - BattleScreenV2.lua (2312行) 仍然超长，但因闭包状态耦合暂不拆分文件级模块
+
+================================================================================
+迭代 #036 — 代码模块化拆分(DrawingMachine/EventScreen/TitleScreen/MapScreen)
+================================================================================
+
+【日期】2026-03-16
+【标签】#重构 #模块化
+【概述】
+  将4个超长文件拆分为4个子模块，采用"纯数据/工厂函数提取"模式
+  （无状态耦合，子模块return数据或工厂函数，主模块require后直接使用）。
+
+【详细改动】
+  ▸ DrawingMachine.lua (1726→1102行, -624行):
+    · 提取 DrawingMachineData.lua (673行): PARAM_META/PARAM_GROUPS/PRESETS/TEXTURE_CATALOG
+      四大纯数据表，子模块return数据表，主模块require后合并到DM命名空间
+
+  ▸ EventScreen.lua (1255→702行, -553行):
+    · 提取 EventScreenEvents.lua (617行): ALL_EVENTS事件定义表 + 辅助函数
+      (randomSkillTier/randomInstrumentTier/cloneChoices)
+      子模块通过init(deps)接收GameRun/SeedManager等依赖
+
+  ▸ TitleScreen.lua (1491→1304行, -187行):
+    · 提取 TitleScreenModals.lua (207行): CreateRuleModal/CreateSettingsModal
+      工厂函数return创建好的弹窗控件，PauseMenu require也随之迁移
+
+  ▸ MapScreen.lua (1426→1273行, -153行):
+    · 提取 ClickExpansionWidget.lua (167行): 完全独立的NanoVG自定义控件
+      含形状生成函数(_genPolygon/_genStar) + 扩散动画渲染
+      导出 DURATION 常量供MapScreen引用
+
+【架构模式】
+  - 纯数据/工厂/独立控件提取: 无需注入helpers, 无需代理挂载
+  - 与迭代#035的"注入+代理"模式互补: 有状态耦合用注入, 无耦合用直接提取
+
+【创意决策】
+  - 决策: DrawingMachine数据表整体提取而非按类拆分 | 原因: 4表有交叉引用
+  - 决策: TitleScreen只提取顶层弹窗不提取内联弹窗 | 原因: 内联弹窗深度耦合回调流
+  - 决策: 保留MakeVolumeRow/MakePercentRow(已废弃) | 原因: 安全起见不删除
+  - 决策: 按风险从低到高执行 | 原因: DrawingMachine(纯数据)→EventScreen(数据+辅助)→TitleScreen(工厂)→MapScreen(控件)
+
+【涉及文件】
+  - scripts/core/DrawingMachine.lua (修改, 1726→1102行)
+  - scripts/core/DrawingMachineData.lua (新增, 673行)
+  - scripts/screens/EventScreen.lua (修改, 1255→702行)
+  - scripts/screens/EventScreenEvents.lua (新增, 617行)
+  - scripts/screens/TitleScreen.lua (修改, 1491→1304行)
+  - scripts/screens/TitleScreenModals.lua (新增, 207行)
+  - scripts/screens/MapScreen.lua (修改, 1426→1273行)
+  - scripts/widgets/ClickExpansionWidget.lua (新增, 167行)
+
+【遗留问题】
+  - BattleScreenV2.lua (2312行) 仍超长，因29个函数共享闭包状态耦合暂不拆分
+  - MapScreen.lua (1273行) 仍偏长，Create()函数648行可考虑进一步拆分
+
+
+================================================================================
+#033 技艺/乐器图标花边框覆盖层 + borderRadius清理 (2026-03-15)
+================================================================================
+日期: 2026-03-15
+标签: #UI交互 #视觉美术
+
+【概述】
+  为全游戏所有技艺/乐器图标添加装饰性花边框覆盖层，使用品阶色染色；
+  移除图标面板原有的 CSS borderRadius（花边框替代旧边框样式）。
+
+【详细变更】
+  ▸ RarityStyle.wrapWithFrame() 工厂函数:
+  - [修改] scripts/ui/RarityStyle.lua (+50行)
+    · 新增 FRAME_IMAGES 映射: skill→"image/技艺.png", instrument→"image/乐器.png"
+    · 新增 wrapWithFrame(iconWidget, itemType, tier, size, opts) 函数
+    · 容器包裹原图标 + 绝对定位花边框覆盖层(inset=-2, 向外扩展)
+    · 花边框使用 UI.Panel 的 imageTint 属性染品阶色
+    · 花边框 PNG 为 96×96 白色素材，圆角方形设计（素材自带圆角）
+
+  ▸ 全游戏11处图标应用花边框:
+  - [修改] scripts/battle/BattleUIBuilder.lua (_MakeLoadoutIcon)
+    · 移除 borderWidth/borderColor，return 包裹 wrapWithFrame
+  - [修改] scripts/screens/ShopScreen.lua (~line 206)
+    · 图标面板包裹 wrapWithFrame，用 isInstrument 推断 itemType
+  - [修改] scripts/screens/RewardScreen.lua (3处: ~175, ~395, ~940)
+    · 技艺图标64×64、乐器图标48×48、教程乐器图标48×48
+  - [修改] scripts/screens/EventScreen.lua (~line 713)
+    · 新增 SKILL_TIERS 查找表推断 itemType（技艺/乐器品阶名不重叠）
+  - [修改] scripts/screens/CodexScreen.lua (2处: ~57, ~161)
+    · 技艺/乐器图标均56×56
+  - [修改] scripts/screens/RestScreen.lua (~line 292)
+    · 技艺图标36×36
+  - [修改] scripts/widgets/EncyclopediaModal.lua (2处: ~50, ~95)
+    · 技艺/乐器图标均28×28，新增 require RarityStyle
+
+  ▸ borderRadius 清理 (11处):
+  - 移除所有已添加花边框的图标面板的 borderRadius 属性
+    · BattleUIBuilder(4) ShopScreen(6) RewardScreen(8×3)
+      EventScreen(8) CodexScreen(8×2) RestScreen(6) EncyclopediaModal(4×2)
+
+  ▸ overflow:hidden 尝试与还原:
+  - 尝试用 overflow:"hidden" 裁切花边框 PNG 圆角 → 导致花纹被裁进图标内部
+  - 还原为原始设计: inset=-2, 无overflow（花边框圆角来自PNG素材，属预期设计）
+
+【创意决策】
+  - 决策: 用 UI.Panel 的 imageTint 染色而非 DrawingMachine | 原因: imageTint 是原生属性，更轻量
+  - 决策: 花边框 PNG 圆角保留 | 原因: 素材自带圆角为设计意图，代码裁切会破坏边缘花纹
+  - 决策: EventScreen 用品阶名推断 itemType | 原因: 技艺(beginner/advanced/expert)和乐器品阶名不重叠
+
+【涉及文件】
+  - scripts/ui/RarityStyle.lua (修改: +50行, wrapWithFrame工厂函数)
+  - scripts/battle/BattleUIBuilder.lua (修改: 花边框包裹+移除旧边框)
+  - scripts/screens/ShopScreen.lua (修改: 花边框包裹)
+  - scripts/screens/RewardScreen.lua (修改: 3处花边框包裹)
+  - scripts/screens/EventScreen.lua (修改: 花边框包裹+SKILL_TIERS推断)
+  - scripts/screens/CodexScreen.lua (修改: 2处花边框包裹)
+  - scripts/screens/RestScreen.lua (修改: 花边框包裹)
+  - scripts/widgets/EncyclopediaModal.lua (修改: 2处花边框包裹+新增require)
+
+【遗留问题】
+  - 无
+
+
+================================================================================
+#032 标题按钮图片适配 + 图片染色编辑器 (2026-03-13)
+================================================================================
+日期: 2026-03-13
+标签: #UI交互 #视觉美术 #BUG修复
+
+【概述】
+  1) 三个标题按钮(开始比赛/继续比赛/弃赛)自定义PNG图片背景适配 —
+     裁剪透明边距、按内容比例调整按钮尺寸
+  2) MaterialEditOverlay新增"图片染色"折叠区，支持运行时HSB+Alpha调色
+  3) 修复UMC.setQuiet浅合并覆盖dmOpts的BUG
+
+【详细变更】
+  ▸ PNG图片裁剪与按钮尺寸适配:
+  - [修改] assets/image/开始比赛.png, 弃赛.png, 继续比赛.png
+    · 使用PIL裁剪透明边距, 保留实际内容区域
+    · 裁剪后尺寸: 开始比赛 205×55, 弃赛 406×170, 继续比赛 406×158
+  - [修改] scripts/core/DrawingMachine.lua TEXTURE_CATALOG
+    · btn_start/btn_abandon/btn_continue 的 w/h 更新为裁剪后尺寸
+    · mode="stretch", 新增 tintable=true 字段
+  - [修改] scripts/screens/TitleScreen.lua
+    · 多轮用户反馈调整按钮尺寸:
+      btnStart: 205×65, btnContinue: 205×50, btnAbandon: 137×29
+    · btnAbandon: textColor改为白色半透明{255,255,255,220}, fontSize 12, borderRadius 6
+    · DMPanel textOverlay: fontSize 11, textColor白色半透明
+
+  ▸ MaterialEditOverlay "图片染色"功能:
+  - [修改] scripts/widgets/MaterialEditOverlay.lua
+    · 新增"图片染色"手风琴折叠区(仅catalogKey且tintable=true时显示)
+    · 包含: 启用Toggle + 色相(0-360) + 饱和度(0-100) + 明度(0-100) + 不透明度(0-255)
+    · 新增 setImgTintOpt() 辅助函数: 读取完整dmOpts→合并单属性→写回
+      解决UMC.setQuiet浅合并覆盖其他dmOpts字段的问题
+  - [修改] scripts/widgets/DMPanel.lua
+    · Render方法新增 imgTint HSB→tintColor 转换块:
+      读取 opts.imgTintEnable/Hue/Sat/Bright/Alpha → DM.HueTone() → opts.tintColor
+
+【BUG编号】(无正式编号, dmOpts浅合并问题, 见BUG修复经验)
+【创意决策】
+  - 决策: 按钮尺寸匹配图片内容而非固定大小 | 原因: 用户指出"根据图片裁剪后实际尺寸制造按钮"
+  - 决策: tintColor复用已有RenderCatalogPanel管线 | 原因: 无需新渲染路径,HSB→RGB转换在DMPanel完成
+
+【涉及文件】
+  - assets/image/开始比赛.png (裁剪透明边距)
+  - assets/image/弃赛.png (裁剪透明边距)
+  - assets/image/继续比赛.png (裁剪透明边距)
+  - scripts/core/DrawingMachine.lua (TEXTURE_CATALOG尺寸+tintable)
+  - scripts/screens/TitleScreen.lua (按钮尺寸/颜色调整)
+  - scripts/widgets/DMPanel.lua (imgTint HSB→tintColor转换)
+  - scripts/widgets/MaterialEditOverlay.lua (图片染色折叠区+setImgTintOpt)
+
+【遗留问题】
+  - 无
+── 迭代 #006 ── 2026-03-06 ── Git仓库初始化+update-memory-docs Skill重构 ──
+【标签】#架构重构 #文档维护
+【概述】初始化Git仓库(v1.0.0标签)，重构update-memory-docs skill将git自动存档从附录提升为核心Step 2
+【详细变更】
+  ▸ Git仓库初始化:
+  - [新增] git init + 初始提交 efd08e1
+    · 包含迁移后全部代码和文档
+    · 打标签 v1.0.0 (TapTap Maker迁移完成基线)
+
+  ▸ Skill重构:
+  - [修改] .claude/skills/update-memory-docs/SKILL.md
+    · git自动存档从隐藏附录提升为核心Step 2
+    · 新增pre-flight自检: git仓库不存在时自动初始化
+    · 明确commit消息格式和版本号递增规则
+
+【涉及文件】
+  - .claude/skills/update-memory-docs/SKILL.md (重构)
+  - .git/ (初始化)
+
+【遗留问题】
+  - 无
+
+── 迭代 #007 ── 2026-03-06 ── docs/文件名对齐+归档整理+主记忆文档同步 ──
+【标签】#文档维护
+【概述】将docs/下13个文件名与read-memory-docs skill引用对齐，创建归档/目录，更新主记忆文档文件结构和行数
+【详细变更】
+  ▸ 文件重命名 (13个):
+  - 架构和系统（记忆）.txt → 记忆文档-架构与系统.txt
+  - 规范和历史（记忆）.txt → 记忆文档-规范与历史.txt
+  - bug修复经验.txt → BUG修复经验.txt
+  - 技艺乐器设计文档.txt → 技艺与乐器设计文档.txt
+  - 地图数据.txt → 地图系统策划文档.txt
+  - 怪物端间接生效（技艺乐器）文档.txt → 怪物间接生效清单.txt
+  - 素材需求与制作规范.txt → 游戏素材需求与制作规范.txt
+  - 生图or音乐给ai提示词文档.txt → 提示词文档.txt
+  - 杀戮尖塔地图设计.txt → 杀戮尖塔关卡设计.txt
+  - ui设计文档.txt → UI视觉设计方案.txt
+  - ui素材需求清单.txt → UI素材需求清单.txt
+  - 迭代日志v3.0以前.txt → 归档/迭代日志-v3.0之前.txt
+  - v3.1之前迭代日志.txt → 归档/迭代日志-v3.1之前.txt
+
+  ▸ 归档目录:
+  - [新增] docs/归档/ 目录
+  - [移动] 迁移批次文件(7个) + 半速.txt + skill迁移包.txt + 资源迁移清单.txt → 归档/
+
+  ▸ 主记忆文档更新 (v2.5.0→v2.6.0):
+  - 文件行数同步: 6个文件的行数更新
+  - docs/目录列表: 新增5个文件条目, 完善归档/子目录列表
+
+【涉及文件】
+  - docs/ 下 13 个文件 (重命名)
+  - docs/归档/ (新增目录+移入12个文件)
+  - docs/节拍前夜记忆文档.txt (更新: v2.6.0)
+  - docs/迭代日志.txt (更新: 新增#005-#007)
+
+【遗留问题】
+  - 技艺与乐器图标素材对照表.txt: read-memory-docs skill引用但实际不存在, 待用户确认是否需要创建
+
+── 迭代 #008 ── 2026-03-07 ── RhythmTrackV3 双向音波对撞律动条 Demo ──
+
+【标签】#UI交互 #战斗机制
+【概述】新增 RhythmTrackV3 双向音波对撞律动条 Demo，判定线居中，玩家/敌人音波从两侧向中心夹击
+
+【详细变更】
+  ▸ 新增 scripts/widgets/RhythmTrackV3.lua (465行):
+    - 判定线从 20% 移到 50%（居中）
+    - 玩家音波（紫/蓝）从左侧→中心，越近越高（6→36px）
+    - 敌人音波（红/橙）从右侧→中心，镜像对称
+    - 抉择拍统一黄色
+    - 穿过判定线后消散（透明度+高度衰减）
+    - 远端淡入效果
+    - 接口与 V2 完全一致（Init/SetEnabled/Reset/NotifyHit/OnUpdate/Render）
+    - 保留命中粒子爆发、环形波、combo 显示
+    - 架构预留敌人侧 per-beat 颜色覆盖
+
+  ▸ 修改 scripts/screens/BattleScreenV2.lua:
+    - 新增 RhythmTrackV3 require
+    - 新增 USE_RHYTHM_V3 全局标志（当前=true）
+    - 律动条实例化处改为条件分支选择 V2/V3
+
+【设计决策】
+  - 玩家和敌人波形对称设计，仅颜色区分（用户要求"颜色不一样呀对称就行"）
+  - Demo 阶段用硬编码标志切换，后续美化时再加 DebugPanel UI
+  - LOOK_AHEAD 从 3.0s 调整为 2.5s，LOOK_BEHIND 从 0.8s 调整为 0.5s（居中后视觉密度平衡）
+  - 敌人侧暂为纯视觉装饰，但架构支持未来 per-beat 颜色覆盖（特殊乐器效果）
+
+【涉及文件】
+  - scripts/widgets/RhythmTrackV3.lua (新增)
+  - scripts/screens/BattleScreenV2.lua (修改: +4行)
+  - docs/节拍前夜记忆文档.txt (文件结构新增条目)
+  - docs/记忆文档-架构与系统.txt (第七章新增 V3 控件描述)
+
+【遗留问题】
+  - 半透明美术判定条素材待制作
+  - BPM 呼吸动画（波线随节拍微动）待后续迭代
+  - DebugPanel / Settings UI 切换入口待 UI 整体打磨时添加
+  - 钢琴模式下 V3 玩家侧渲染贴图差异待实现
+
+---
+
+## v1.2.0 — RhythmTrackV3 全场景叠加 + 敌人抉择拍黄色 (2026-03-07)
+
+【背景】
+  用户反馈 V3 律动条局限在底部条带，玩家注意力中心不在屏幕中央。
+  期望音波律动覆盖整个战斗场景区域，与角色立绘"你中有我我中有你"。
+  同时敌人侧抉择拍缺少黄色标识，与玩家侧不对称。
+
+【方案】
+  采用"深度三明治"方案：将 rhythmTrack 从 rhythmZone 移入 stageContainer，
+  作为 absolute overlay 层(zIndex=2)夹在背景(z0-1)和前景UI(z5+)之间。
+
+【改动清单】
+
+  1. RhythmTrackV3.lua — 敌人抉择拍黄色修复
+     - 敌人侧渲染增加 beat.isChoice 检查，使用 C.choiceColor 染黄
+
+  2. RhythmTrackV3.lua — 全场景叠加渲染参数调整
+     - TRACK_H: 8→4 (薄引导线, alpha 160→60)
+     - CURSOR_H: 固定50→动态l.h(控件全高度), 改为纵向渐变光柱
+     - WAVE_MAX_H: 36→100 (覆盖全场景高度)
+     - WAVE_MIN_H: 6→8
+     - BASE_ALPHA: 新增常量=140 (原硬编码220, 降低避免遮挡)
+     - 发光区域: 高度扩大到60px, alpha 35→20
+     - 判定线基础alpha: 200→120
+     - COMBO显示移到底部(不遮挡立绘)
+     - 进度信息移到右下角, alpha 150→120
+
+  3. BattleUIBuilder.lua — 布局结构调整
+     - stageContainer 内新增 rhythmOverlay 面板(zIndex=2, pointerEvents="none")
+     - rhythmTrack 从 rhythmZone 移入 rhythmOverlay
+     - z-index层序: 背景(z0-1) → 音波(z2) → 阴影(z5) → 立绘(z10) → 信息(z15)
+
+  4. BattleScreenV2.lua — 条件化高度
+     - V3模式: rhythmTrack 高度="100%"(填满stageContainer)
+     - V2模式: 保持固定100px
+
+【涉及文件】
+  - scripts/widgets/RhythmTrackV3.lua (修改: 渲染参数+敌人choice修复)
+  - scripts/battle/BattleUIBuilder.lua (修改: rhythmTrack移入stageContainer)
+  - scripts/screens/BattleScreenV2.lua (修改: V3条件高度)
+  - docs/记忆文档-架构与系统.txt (更新V3控件描述)
+
+【遗留问题】
+  - 视觉效果待用户确认，可能需微调透明度/波高/光柱样式
+  - BPM 呼吸动画仍待后续迭代
+
+---
+
+## v1.2.1 — 五线谱流动引导线 + 音波线加粗 (2026-03-07)
+
+【背景】
+  用户反馈全场景叠加后音波线存在感太弱，缺少视觉锚点。
+  参考其他 TapTap 制造游戏中的流动曲线设计，用户提议用多条
+  交织波浪线（像五线谱）替代扁平引导线，做得比参考更好。
+
+【改动清单】
+
+  1. RhythmTrackV3.lua — 五线谱流动引导线
+     - 移除扁平 TRACK_H=4 中心引导线
+     - 新增 STAFF_LINES 配置：5条复合正弦波浪线
+     - 双频叠加(amp1*sin(f1)+amp2*sin(f2))使波形有机
+     - 线间距覆盖±55px，不同频率/振幅导致自然交叉交织
+     - BPM同步流动(pulsePhase_*0.3)
+     - 击中时短暂增亮(staffFlashBoost)
+     - 淡紫基色(180,160,220)，中心线alpha=40最醒目
+     - 光晕区域从±30px扩大到±40px匹配线谱范围
+
+  2. RhythmTrackV3.lua — 音波线加粗
+     - WAVE_W: 3→4（复杂背景上更可见）
+
+【涉及文件】
+  - scripts/widgets/RhythmTrackV3.lua (修改: 五线谱引导线+音波加粗)
+  - docs/记忆文档-架构与系统.txt (更新引导线描述)
+
+---
+
+## v1.2.2 — 敌人侧抉择拍颜色修正 (2026-03-07)
+
+【背景】
+  钢琴乐器会将节拍结构从 3+1 改为交替(1,3节奏拍; 2,4抉择拍)。
+  但敌人没有钢琴，不应受钢琴模式影响——敌人侧第2拍不应显示黄色。
+
+【改动清单】
+
+  1. RhythmTrackV3.lua — 敌人侧抉择拍颜色
+     - 敌人侧只在标准抉择拍(第4拍/末拍)显示黄色
+     - 条件: beat.isChoice and beat.position == rs.measureBeatCount
+     - 钢琴额外的第2拍抉择在敌人侧保持正常红色
+     - 玩家侧保持不变(所有isChoice拍都显示黄色)
+
+【创意决策】
+  - 决策: 敌人侧只响应末拍抉择 | 原因: 敌人没有钢琴乐器，视觉应反映实际机制差异
+
+【涉及文件】
+  - scripts/widgets/RhythmTrackV3.lua (修改: 敌人侧抉择拍颜色逻辑)
+
+---
+
+── 迭代 #009 ── 2026-03-07 ── PC键位提示+PerfMonitor跨屏崩溃修复+AudioManager防御性改进 ──
+【标签】#UI交互 #BUG修复
+【概述】PC端技能按钮添加键位提示(R3完成)；修复PerfMonitor跨屏切换WASM崩溃(BUG-43)；AudioManager状态机防御性改进
+【详细变更】
+  ▸ PC端键位提示 (R3 路线图完成):
+  - [修改] scripts/core/Settings.lua
+    · 新增 GetKeyBindHint(action) 函数，返回可读键位名称（如"A","空格"）
+    · KEY_DISPLAY_NAMES 映射表，中文化特殊键名
+  - [修改] scripts/battle/BattleUIBuilder.lua
+    · 技能按钮（音/奏/鸣/静/跟拍）左侧新增键位提示标签
+    · 外观：方括号框 [ X ]，继承按钮颜色，仅PC端显示
+  - [修改] scripts/battle/BattleUIUpdater.lua
+    · 动态刷新键位提示，设置变更后实时更新显示
+
+  ▸ PerfMonitor 跨屏切换 WASM 崩溃修复 (BUG-43):
+  - [修改] scripts/core/ScreenManager.lua (+8行)
+    · DoDeferredCreate: UI.SetRoot(_, true) 前调用 PerfMonitor.Detach()
+    · 防止旧 root 递归 Destroy 时连带销毁 PerfMonitor 的 hudRoot_
+    · 修复 YGNodeInsertChild 收到 nil 节点指针导致的 WASM 崩溃
+
+  ▸ AudioManager 防御性改进:
+  - [修改] scripts/core/AudioManager.lua (+15行)
+    · StopBGM: 暂停状态下先 Resume Music 再 Stop，清理引擎 paused list
+    · Resume/ResumeBGMOnly: pcall 包裹 ResumeSoundType 调用
+    · Pause: 当 PauseBGMOnly 已设 paused_=true 时仍暂停 Effect
+
+【创意决策】
+  - 决策: Detach-before-Destroy 而非重建 PerfMonitor | 原因: hudRoot_ 含配置状态，重建会丢失；Detach 只需3行代码且零性能开销
+
+【涉及文件】
+  - scripts/core/Settings.lua (修改: 键位提示函数)
+  - scripts/battle/BattleUIBuilder.lua (修改: 键位提示UI)
+  - scripts/battle/BattleUIUpdater.lua (修改: 键位动态刷新)
+  - scripts/core/ScreenManager.lua (修改: PerfMonitor Detach fix)
+  - scripts/core/AudioManager.lua (修改: 防御性改进)
+
+【遗留问题】
+  - 无
+
+---
+
+## v1.3.0 — V3 律动条转正 + 图形全面调整 (2026-03-07)
+
+【背景】
+  V2 律动条出现显示异常，用户决定直接让 V3 转正为默认律动条。
+  同时对 V3 进行了一系列视觉参数调整和颜色方案修正。
+
+【改动清单】
+
+  1. RhythmTrackV3.lua — 敌人颜色改冰蓝
+     - enemyWave: (255,90,90)红 → (80,180,220)冰蓝
+     - enemyBright: (255,140,100) → (130,210,240)
+     - 解决红色与 miss(255,68,68) 撞色问题
+
+  2. RhythmTrackV3.lua — 图形参数调整
+     - 判定线竖线: 3px → 8px
+     - 判定线高度: 全高 → 50%居中
+     - 判定线中心圆: 半径16 → 8
+     - 音波线: 4px → 8px, 新增2px白色半透明描边
+     - 音波透明度: 140 → 185
+     - 五线谱线宽: 全部翻倍(1.0→2.0, 1.2→2.4, 1.5→3.0)
+     - 五线谱前奏摆动: 去掉 rs.active 限制，前奏阶段也跟BGM流动
+
+  3. BattleScreenV2.lua — V3 转正
+     - 移除 USE_RHYTHM_V3 / devMode 条件切换
+     - V3 直接作为默认律动条, V2 保留但不再使用
+
+  4. 新增文档
+     - docs/RhythmTrackV3图形参数.txt (12个分类完整参数总览)
+
+【创意决策】
+  - 决策: 敌人冰蓝 | 原因: 与miss红完全不同色相; 玩家紫=乐器体系, 敌人冰蓝=未来新机制
+  - 决策: V3 直接转正 | 原因: V2 出现异常，V3 视觉效果已足够成熟
+
+【涉及文件】
+  - scripts/widgets/RhythmTrackV3.lua (修改: 颜色+图形参数+前奏摆动)
+  - scripts/screens/BattleScreenV2.lua (修改: V3转正为默认)
+  - docs/RhythmTrackV3图形参数.txt (新增)
+  - docs/记忆文档-架构与系统.txt (更新V3描述)
+
+── 迭代 #010 ── 2026-03-07 ── 战斗信息显示三区架构(devMode) ──
+【标签】#UI交互 #视觉美术 #架构重构
+【概述】新建三区战斗信息系统(判定线文字爆炸+双侧报幕+中间状态栏)，仅devMode生效，替代BattleLogWidget的单一信息流
+【详细变更】
+  ▸ 新建 BattleTextFX 模块 (判定线文字爆炸):
+  - [新增] scripts/widgets/BattleTextFX.lua (~230行)
+    · 纯模块(非Widget)，由RhythmTrackV3在Render中调用
+    · 文字从随机方向沿贝塞尔弧线飞入(SPAWN_DIST=150)
+    · 到达判定线后短暂停留(HOLD=0.32s)，微脉冲呼吸
+    · 碎裂阶段: UTF-8感知拆成2-3字符块 + 5-9个几何碎片(▲■◆)
+    · 碎片带重力(480)、旋转、alpha衰减
+    · 状态机: enter(0.28s) → hold(0.32s) → shatter(0.60s) → remove
+    · 颜色预设: PERFECT(金) GOOD(绿) MISS(红) COMBO(黄)
+
+  ▸ 新建 BattleSideAnnounce 控件 (双侧报幕):
+  - [新增] scripts/widgets/BattleSideAnnounce.lua (~170行)
+    · UI.Widget:Extend，支持 side="left"|"right"
+    · 无面板背景，纯浮动文字自然上推
+    · "|"分隔符切分多段 + 关键词自动着色
+    · 底部对齐向上堆叠，smooth Y插值(LERP_SPEED=10)
+    · MSG_LIFE=5.0s, FADE_IN=0.25s, FADE_OUT=0.6s
+
+  ▸ 新建 BattleStatusBar 控件 (中间状态栏):
+  - [新增] scripts/widgets/BattleStatusBar.lua (~140行)
+    · UI.Widget:Extend, 单行实时覆盖(无历史)
+    · NanoVG绘制小边框(4px圆角, 淡紫描边160,140,200)
+    · UTF-8感知文字宽度估算，自适应框宽
+    · DISPLAY_DUR=2.5s, FADE_IN=0.12s, FADE_OUT=0.4s
+
+  ▸ RhythmTrackV3 集成:
+  - [修改] scripts/widgets/RhythmTrackV3.lua (+30行)
+    · 新增 devMode_ 属性，从props传入
+    · NotifyHit: devMode下Spawn "PERFECT"/"GOOD"文字
+    · OnUpdate miss检测: devMode下Spawn "MISS"文字
+    · 连击里程碑(3的倍数): 额外Spawn "N COMBO"
+    · OnUpdate末尾: BattleTextFX.Update(dt)
+    · Render末尾(section 10): BattleTextFX.Render(nvg)
+
+  ▸ BattleScreenV2 消息路由:
+  - [修改] scripts/screens/BattleScreenV2.lua (+65行)
+    · require BattleSideAnnounce, BattleStatusBar
+    · RhythmTrackV3创建时传入 devMode=battle_.devMode
+    · devMode块: 在stageContainer上挂载左右报幕(z27)+状态栏(z27)
+    · showFeedback: devMode下按"|"分割，classifyFeedbackPart分流
+      - 敌方关键词 → 右侧报幕
+      - 玩家关键词 → 左侧报幕
+      - 其他 → 中间状态栏
+    · battleLog仍保留作为完整记录
+
+【创意决策】
+  - 决策: 仅devMode生效 | 原因: 新系统需测试验证，不影响正式游戏
+  - 决策: BattleTextFX是纯模块非Widget | 原因: 渲染在RhythmTrackV3的nvg上下文中，不需要独立布局
+  - 决策: 关键词分类而非改Resolver签名 | 原因: 最小侵入性，不改变fx_回调接口
+
+【涉及文件】
+  - scripts/widgets/BattleTextFX.lua (新增: 判定线文字爆炸)
+  - scripts/widgets/BattleSideAnnounce.lua (新增: 双侧报幕)
+  - scripts/widgets/BattleStatusBar.lua (新增: 中间状态栏)
+  - scripts/widgets/RhythmTrackV3.lua (修改: devMode集成TextFX)
+  - scripts/screens/BattleScreenV2.lua (修改: 消息路由+新控件创建)
+
+【遗留问题】
+  - classifyFeedbackPart的关键词匹配可能不够精确，需实测调整
+  - 正式启用需去掉devMode限制并移除旧BattleLogWidget
+
+── 迭代 #011 ── 2026-03-07 ── devMode旧BattleLogWidget抑制+侧边公告修复 ──
+【标签】#BUG修复 #UI交互
+【概述】devMode下完全抑制旧BattleLogWidget，确保三区系统(TextFX+SideAnnounce+StatusBar)独占显示
+
+【详细变更】
+  ▸ BattleScreenV2 消息路由修复:
+  - [修复] scripts/screens/BattleScreenV2.lua
+    · showFeedback(): devMode路由到三区后添加return，不再fall-through到旧battleLog:Push()
+    · devMode初始化块: 对旧ui_.battleLog设置opacity=0隐藏
+    · 钢琴模式"曲子即将结束"直接Push(行1142/1148): 添加not battle_.devMode守卫+devStatusBar路由
+    · 标准模式"曲子即将结束"直接Push(行1192/1197): 同上
+    · 前奏叙事narrative直接Push(行1899): devMode下路由到devAnnounceL
+    · "听节奏，感受拍点..."直接Push(行1904): 添加not battle_.devMode守卫
+
+【涉及文件】
+  - scripts/screens/BattleScreenV2.lua (修复: 6处battleLog:Push入口的devMode守卫)
+
+── 迭代 #012 ── 2026-03-07 ── B1+B2 新UI纹理测试系统 ──
+【标签】#UI交互 #素材系统
+【概述】DrawingMachine v2.3 新增九宫格/叠色/纹理面板核心API + UITextureTestModal面板模式预览界面
+
+【详细变更】
+  ▸ DrawingMachine v2.3 - 纹理面板API (B1):
+  - [新增] M.LoadTexture(nvg, path, flags) — 公开纹理加载接口
+  - [新增] M.GetTextureSize(nvg, handle, path) — 纹理尺寸查询
+  - [新增] M.RenderNineSlice(nvg, x, y, w, h, ...) — 九宫格渲染(nvgImagePattern+nvgIntersectScissor逐区域)
+  - [新增] M.RenderOverlayColor(nvg, x, y, w, h, r, g, b, a, radius) — 叠色覆盖
+  - [新增] M.RenderTexturedPanel(nvg, x, y, w, h, params) — 一体化面板(阴影+纹理+叠色+边框)
+  - 原有v2.2代码(HueTone/13预设/L0-L8管线)完整保留
+
+  ▸ UITextureTestModal (B2):
+  - [新增] scripts/widgets/UITextureTestModal.lua — 面板模式纹理预览弹窗
+    · PanelPreview NanoVG自定义控件(棋盘格背景+实时预览)
+    · 8个可选纹理(现有noise/grain纹理)
+    · 3种渲染模式(九宫格/平铺/拉伸)
+    · 完整参数调节: 预览尺寸/圆角/纹理透明度/九宫格边距/阴影/叠色(HSB)/边框
+    · 固定顶部预览+滚动参数区布局
+
+  ▸ DevTestModal 入口:
+  - [修改] scripts/widgets/DevTestModal.lua — 新增"新UI测试"按钮(蓝色主题)
+    · 点击关闭开发者弹窗→打开UITextureTestModal
+
+【设计决策】
+  - 决策: 九宫格用nvgIntersectScissor逐区域裁切 | 原因: NanoVG无内置九宫格，此法最通用
+  - 决策: PanelPreview使用懒加载纹理 | 原因: 构建时无nvg上下文，在首次Render时加载
+  - 决策: 用现有noise纹理做测试 | 原因: panels/目录为空，素材尚未导入
+
+【涉及文件】
+  - scripts/core/DrawingMachine.lua (修改: v2.2→v2.3, 新增5个纹理面板API)
+  - scripts/widgets/UITextureTestModal.lua (新增: 面板模式纹理预览弹窗)
+  - scripts/widgets/DevTestModal.lua (修改: 新增"新UI测试"按钮入口)
+
+── 迭代 #013 ── 2026-03-08 ── 侧边公告关键词扩展+按键实时读取 ──
+【标签】#BUG修复 #UI交互
+【概述】扩展classifyFeedbackPart关键词使侧边公告收到消息；消除keyPrefixes_模块缓存改为实时读取Settings
+
+【详细变更】
+  ▸ 侧边公告无内容修复:
+  - [修复] scripts/screens/BattleScreenV2.lua
+    · classifyFeedbackPart: 原仅12个关键词，大量高频消息(拍命中/跟拍/MISS/抉择等)全落入status
+    · 新增player关键词: 拍/命中/miss/MISS/跟拍/抉择/完美/抢拍/坚韧/铃鼓/节拍器/免耗/合成器/话筒/被封/无法使用/失败/通过
+
+  ▸ 按键设置不生效修复(v1→v2):
+  - v1方案(已废弃): 添加RefreshKeyPrefixes()刷新缓存 → 仍有场景遗漏(如TitleScreen改键后进战斗)
+  - v2方案(最终): 完全移除keyPrefixes_模块级缓存，GetKeyPrefix()每次直接读Settings.GetKeyBindings()
+  - [修复] scripts/battle/BattleUIBuilder.lua
+    · 删除keyPrefixes_变量和RefreshKeyPrefixes()方法
+    · GetKeyPrefix()改为实时读取Settings(无缓存)
+    · UI创建代码中节拍按钮标签和技能按钮初始文本均改用GetKeyPrefix()调用
+  - [清理] scripts/widgets/PauseMenu.lua
+    · 移除BattleUIBuilder引用(不再需要手动刷新)
+    · 消除了PauseMenu→BattleUIBuilder→BattlePauseModal→PauseMenu循环依赖
+
+【设计决策】
+  - 决策: 消除缓存而非刷新缓存 | 原因: require缓存使模块级变量只计算一次，RefreshKeyPrefixes无法覆盖所有改键场景；直接读Settings最可靠
+  - 决策: 移除PauseMenu对BattleUIBuilder的依赖 | 原因: 引入了循环require链
+
+【涉及文件】
+  - scripts/screens/BattleScreenV2.lua (修复: classifyFeedbackPart关键词扩展)
+  - scripts/battle/BattleUIBuilder.lua (重构: 移除keyPrefixes_缓存，GetKeyPrefix实时读Settings)
+  - scripts/widgets/PauseMenu.lua (清理: 移除BattleUIBuilder引用)
+
+── 迭代 #014 ── 2026-03-08 ── B3 面板预设画廊(UITextureTestModal全面重构) ──
+【标签】#UI交互 #视觉美术
+【概述】UITextureTestModal从单面板调参工具重构为双Tab画廊+调参系统，展示13个DrawingMachine预设与游戏面板用途映射
+【详细变更】
+  ▸ UITextureTestModal 全面重构 (~680行):
+  - [重写] scripts/widgets/UITextureTestModal.lua (原~500行→~680行)
+    · 新增双Tab架构: [画廊] Gallery + [调参] Manual Tuning
+    · Tab1 画廊模式:
+      - PANEL_GALLERY 映射表: 13个DM预设→游戏面板用途
+      - GalleryCard NanoVG控件: 棋盘格背景+DM.Render()实时渲染+用途/备注标签
+      - ComparePreview NanoVG控件: 左侧旧纯色填充 vs 右侧新DM预设并排对比
+      - ScrollView滚动浏览所有预设卡片
+    · Tab2 调参模式:
+      - 保留原有全部功能(纹理选择/渲染模式/参数滑条)
+      - 固定顶部预览+滚动参数区
+    · 底部固定返回按钮(两个Tab共享)
+    · switchTab()函数控制Tab显示/隐藏
+
+  ▸ 游戏面板色彩分析(用于预设映射):
+    · 深紫 {20,12,40,220}: 最常用底色(TitleScreen/BattleScreen/MapScreen)
+    · 中紫 {40,25,70,200}: 标准面板(Modal/Tooltip/Card)
+    · 亮紫 {60-80,40-60,100-140}: 按钮/高亮
+    · 特殊色: 金色(乐器品质)、绿色(休息)、蓝色(信息)
+
+【创意决策】
+  - 决策: 双Tab而非替换 | 原因: 保留原有调参功能供精细调试，画廊供快速浏览
+  - 决策: GalleryCard直接调用DM.Render() | 原因: 实时程序化渲染，无需预生成纹理图片
+  - 决策: ComparePreview用旧纯色vs新预设并排 | 原因: 直观展示升级效果差异
+
+【涉及文件】
+  - scripts/widgets/UITextureTestModal.lua (重写: 双Tab画廊+调参系统)
+
+【遗留问题】
+  - B4(按钮模式)、B5(图标/条/装饰)、B6(全局应用到实际屏幕) 待后续迭代
+
+── 迭代 #015 ── 2026-03-08 ── 三区信息系统脱离devMode+BuildUITree根治渲染 ──
+【标签】#UI交互 #BUG修复 #架构重构
+【概述】三区信息系统(BattleSideAnnounce/BattleStatusBar)脱离devMode限制全模式启用；根本修复NanoVG Render不触发问题；开局叙事路由到中央StatusBar
+【详细变更】
+  ▸ 三区系统脱离devMode (v1.6.3):
+  - [修改] scripts/screens/BattleScreenV2.lua
+    · showFeedback(): 移除devMode门控，所有战斗模式均路由到三区控件
+    · widget创建: announceL/R/statusBar从动态AddChild改为在BuildUITree之前创建
+    · 开局叙事文字(narrative): 路由到中央statusBar(用户反馈开局阶段中间屏幕可放信息)
+    · widget命名: devAnnounceL/R → announceL/R, devStatusBar → statusBar
+
+  ▸ 根本原因修复 — NanoVG Render不触发:
+  - [修改] scripts/battle/BattleUIBuilder.lua
+    · 三区控件(announceL/R/statusBar)从动态AddChild改为BuildUITree的children数组
+    · 原因: 动态AddChild的Widget不参与NanoVG渲染管线，Render回调不被引擎调用
+    · 此修复从根本上解决了侧边公告和状态栏不显示的问题
+
+  ▸ 清理调试日志:
+  - [修改] scripts/widgets/BattleSideAnnounce.lua
+    · 移除[DEV3Z]前缀的调试print语句
+
+【创意决策】
+  - 决策: 三区系统全模式启用 | 原因: 经devMode验证后效果稳定，正式玩家也应看到结构化战斗信息
+  - 决策: 开局叙事路由到statusBar | 原因: 用户反馈开局阶段屏幕中间空闲，适合放置信息
+  - 决策: BuildUITree children数组而非AddChild | 原因: AddChild的Widget不触发NanoVG Render，这是引擎级限制
+
+【涉及文件】
+  - scripts/screens/BattleScreenV2.lua (修改: 去devMode门控+widget创建前置+叙事路由+重命名)
+  - scripts/battle/BattleUIBuilder.lua (修改: 三区控件加入stageContainer children数组)
+  - scripts/widgets/BattleSideAnnounce.lua (修改: 清理调试日志)
+
+【遗留问题】
+  - classifyFeedbackPart关键词匹配可能仍需根据实测微调
+  - BattleTextFX(判定线文字爆炸)仍为devMode限定，待后续转正
+
+── 迭代 #016 ── 2026-03-08 ── DrawingMachine双管线统一+UIStyleLabTab纹理面板集成 ──
+【标签】#UI交互 #架构重构 #视觉美术
+【概述】DrawingMachine v2.4: 将纹理面板(RenderTexturedPanel)参数统一纳入PARAM_META/PARAM_GROUPS/PRESETS体系，新增RenderAuto()统一渲染入口；UIStyleLabTab v2.3增加管线切换+纹理面板参数控件
+【详细变更】
+  ▸ DrawingMachine v2.4 — 双管线统一:
+  - [修改] scripts/core/DrawingMachine.lua (v2.3→v2.4)
+    · 新增pipeline字段到DEFAULT_PARAMS: "procedural"|"textured"
+    · 新增19个tp*参数到DEFAULT_PARAMS: tpTexType/tpRenderMode/tpTexAlpha/tpSlice*(4)/tpOverlay*(5)/tpBorder*(4)
+    · 新增PARAM_META条目: 19个tp*参数+pipeline的元数据(label/min/max/step/toggle)
+    · 新增5个PARAM_GROUPS(带pipelineGroup标记): 渲染管线(switch)/TP-纹理选择/TP-九宫格切片/TP-叠色/TP-描边(textured)
+    · 新增RENDER_MODES/RENDER_MODE_LABELS常量
+    · 新增RenderAuto(): 根据params.pipeline选择Render()或RenderTexturedPanel()
+    · 新增4个TP预设: TP-紫叠色九宫格/TP-暗蓝平铺/TP-拉伸无叠色/TP-金边织物
+    · 总预设数: 13(程序化)+4(纹理)=17
+
+  ▸ UIStyleLabTab v2.3 — 纹理面板控件集成:
+  - [修改] scripts/widgets/debug_tabs/UIStyleLabTab.lua (v2.2→v2.3)
+    · StylePreview.Render: DM.Render→DM.RenderAuto, 管线感知标注
+    · 参数循环重构: 每个PARAM_GROUP包裹在groupContainer Panel中, 按pipelineGroup动态显示/隐藏
+    · 管线切换按钮: pipeline toggle在"程序化(L0-L9)"和"纹理面板"间切换
+    · tpTexNameLabel_: 纹理类型滑块下方显示TEXTURE_LIB当前纹理名称
+    · tpRenderModeLabel_: 渲染模式滑块下方显示当前模式名称
+    · 预设加载/重置: 同步刷新管线可见性和TP标签
+    · 前向声明: tpTexNameLabel_/tpRenderModeLabel_/refreshPipelineVisibility(闭包引用先于local声明)
+
+【创意决策】
+  - 决策: tp*前缀命名空间 | 原因: 与现有程序化参数区分，避免命名冲突
+  - 决策: pipelineGroup标记而非独立数组 | 原因: 在现有PARAM_GROUPS结构上扩展更简洁
+  - 决策: 共享组(形状/L0外阴影)不设pipelineGroup | 原因: cornerRadius和shadow在两管线都生效
+  - 决策: 前向声明模式 | 原因: Lua闭包捕获要求local在引用前出现
+
+【涉及文件】
+  - scripts/core/DrawingMachine.lua (修改: v2.3→v2.4, 双管线统一)
+  - scripts/widgets/debug_tabs/UIStyleLabTab.lua (修改: v2.2→v2.3, 管线切换+纹理控件)
+  - docs/画图机设计.txt (修改: 新增第十一章v2.4变更记录)
+
+【遗留问题】
+  - 纹理面板预设目前仅4个，后续可根据实际UI需求扩充
+  - B4-B7(按钮/边框/图标/全局应用)尚未实现
+
+================================================================================
+## [2026-03-08] PERFECT/GOOD 判定文字特效系统  #UI交互
+================================================================================
+版本: v1.7.0
+
+【变更概述】
+  为律动条新增完整的判定文字飞行→碎裂特效系统，替代之前仅有的粒子爆发效果。
+
+【具体改动】
+  · judgeTexts_ 飞行文字系统:
+    - 判定线中心生成 PERFECT/GOOD 文字
+    - 随机方向(偏向上方)抛出, 带轻微重力
+    - 飞行期间: 颤抖(随机高频位移抖动) + 摆动(正弦旋转振荡)
+    - 飞行结束后自动触发 SpawnShatter 碎裂
+
+  · 渐近缩放公式: fontSize = 16 + 18 * (combo / (combo + 6))
+    - combo=0: 16pt, combo=6: 25pt, combo=12: 28pt, 上限→34pt
+    - 无限趋近但永不超过 34pt
+
+  · SpawnShatter 碎裂效果:
+    - 几何体粒子: 三角形/菱形/方块三种形状随机混合
+    - HSL 彩虹色系: 每个粒子色相偏移, 视觉丰富
+    - 彩色光圈: 2-4个不同颜色的扩散环(数量随combo增加)
+
+  · 高 combo 增强:
+    - combo>=3: 文字发光(nvgFontBlur)
+    - 颤抖振幅/摆动频率/粒子数量/光圈数量均随 combo 渐增
+    - 所有粒子系统设上限防高BPM累积卡顿
+
+  · 关于 combo "只有3的倍数才显示":
+    - 实际阈值是 comboCount_ >= 2 即显示
+    - 用户感觉是3的倍数, 因为每轮节拍约3拍, 连续PERFECT自然以3为步长
+
+【涉及文件】
+  - scripts/widgets/RhythmTrackV2.lua (修改: +252行, 新增飞行文字/碎裂粒子/彩色光圈系统)
+
+
+---
+
+## 迭代#015 — 183素材逐张分析 + 三类学习文档 + 画图机v2.5设计（2026-03-08）
+
+### 背景
+用户导入183+张UI素材到 assets/image/，要求逐张像素分析并总结为纹理技能，
+更新UI分批应用计划和画图机设计文档。Route A（纹理导入+九宫格渲染）正式纳入DM体系。
+
+### 完成内容
+
+1. **素材像素分析（183张全覆盖）**
+   - 按钮类41张 → 20系列，Python像素分析+视觉确认
+   - 边框类108张 → 16系列，逐张分析尺寸/色彩/结构
+   - 杂项类34张 → 13系列，含HP条/装饰条/数字图标等
+
+2. **三类学习文档生成**
+   - docs/素材学习-按钮类.txt（11个纹理技能 B01-B11）
+   - docs/素材学习-边框类.txt（12个纹理技能 F01-F12）
+   - docs/素材学习-杂项类.txt（7个纹理技能 M01-M07）
+   - 每个技能含：渲染模式、九宫格切片参数、tint可染色性、推荐应用场景
+
+3. **UI分批应用计划更新**
+   - docs/UI分批应用计划.txt Section八 "Route A 素材导入方案"
+   - 素材导入优先级表、批次计划修订、DM扩展需求清单
+
+4. **画图机设计文档更新（Section十二 v2.5）**
+   - 12.1 素材库概况（183文件/49系列/3类别）
+   - 12.2 纹理技能目录（30个技能完整索引）
+   - 12.3 Route A与Route B双管线共存策略
+   - 12.4 五个新API设计：
+     · tint染色（nvgImagePatternTinted，26张白色素材可染任意色）
+     · 独立边框纹理层（overlay与描边之间的新渲染阶段）
+     · HP条组合渲染（三层：边框+设计+文字叠加）
+     · 三段拼接渲染（左+中repeat+右）
+     · 装饰条Widget（水平平铺分隔线）
+   - 12.5 预设扩充计划（17→23→28）
+   - 12.6 DM扩展路线图（S1-S4四阶段）
+   - 12.7 风格搭配矩阵（5风格×4元素类型+游戏场景映射）
+   - 12.8 TEXTURE_CATALOG设计（纹理注册表数据结构）
+
+### 关键设计决策
+- 双管线RenderAuto()：pipeline="procedural"(L0-L9) vs pipeline="textured"(RenderTexturedPanel)
+- tint染色替代多色素材：1张白色素材 × RGBA = 无限配色
+- 品质色映射：common=灰/uncommon=绿/rare=蓝/epic=紫/legendary=金
+
+【涉及文件】
+  - docs/画图机设计.txt（修改: +360行, 新增Section十二 v2.5变更记录）
+  - docs/素材学习-按钮类.txt（新增: 按钮类41张素材分析+11个纹理技能）
+  - docs/素材学习-边框类.txt（新增: 边框类108张素材分析+12个纹理技能）
+  - docs/素材学习-杂项类.txt（新增: 杂项类34张素材分析+7个纹理技能）
+  - docs/UI分批应用计划.txt（修改: Section八 Route A方案）
+  - assets/image/（新增: ~183张UI素材文件）
+
+── 迭代 #017 ── 2026-03-08 ── GameTheme颜色中央化重构P5+P6完结 ──
+【标签】#架构重构 #UI交互
+【概述】完成P5(6个文件)+P6残余扫描，GameTheme颜色中央化重构全阶段(P0-P6)完结
+【详细变更】
+  ▸ P5a — RestScreen:
+  - [修改] scripts/screens/RestScreen.lua
+    · 替换11行COLORS硬编码为 GT.screenColors("rest")
+    · 迁移6个内联色: healBtnBg/healBtnBorder/practiceBtnBg/practiceBtnBorder/btnGlow×2
+  - [修改] scripts/core/GameTheme.lua
+    · rest overrides 新增 btnGlow = {255,215,80,12}
+
+  ▸ P5b — CodexScreen:
+  - [修改] scripts/screens/CodexScreen.lua
+    · 替换COLORS(6字段)+TC(13字段)为 GT.screenColors("codex"), TC=COLORS
+    · 迁移8个内联色: lockedName×2/lockedDesc×2/detailBg×2/topBarGlow/borderColor
+  - [修改] scripts/core/GameTheme.lua
+    · codex overrides 新增 topBarGlow/detailBg/lockedName/lockedDesc
+
+  ▸ P5c — TutorialEventScreen:
+  - [修改] scripts/screens/TutorialEventScreen.lua
+    · 替换COLORS(10字段)+TC(1字段)为 GT.screenColors("tutorial"), TC=COLORS
+  - [修改] scripts/core/GameTheme.lua
+    · 新增 tutorial section (11字段: bg/boxBg/boxBorder/nameTeacher/nameHero/text/indicator/btnBg/btnBorder/btnText/maskBg)
+
+  ▸ P5d — CareerModal:
+  - [修改] scripts/widgets/CareerModal.lua
+    · 替换函数内colors表为 GT.screenColors("career"), 迁移6个内联色
+  - [修改] scripts/core/GameTheme.lua
+    · 新增 career section (11字段: accent/text/dim/win/loss/abandon/rowEvenBg/rowOddBg/separator/sectionBg/sectionBorder)
+
+  ▸ P5e — EncyclopediaModal:
+  - [修改] scripts/widgets/EncyclopediaModal.lua
+    · 替换COLORS(5字段)为 GT.screenColors("encyclopedia"), 迁移4个内联色
+  - [修改] scripts/core/GameTheme.lua
+    · 新增 encyclopedia section (5字段: accent/skillRowBg/instRowBg/contentBg/contentBorder)
+
+  ▸ P5f — TutorialModal:
+  - [修改] scripts/widgets/TutorialModal.lua
+    · 替换4个局部颜色变量为 GT.screenColors("tutorialModal") 别名
+  - [修改] scripts/core/GameTheme.lua
+    · 新增 tutorialModal section (5字段: gold/text/accentOrange/dim/separator)
+
+  ▸ P6 — 残余硬编码扫描:
+  - [修改] scripts/widgets/PauseMenu.lua
+    · hintColor硬编码迁移至 COLORS.hint (GT pause overrides)
+  - [修改] scripts/core/GameTheme.lua
+    · pause overrides 新增 hint = {150,140,170,150}
+  - 扫描结论: 759处匹配，绝大多数为:
+    · 战斗功能色(attack=红/defend=蓝/heal=绿, 已标注 -- 功能色)
+    · 日志语义映射(text:find→颜色, 运行时动态)
+    · Debug/开发工具(非玩家可见)
+    · DrawingMachine九宫格参数(非颜色)
+    · borderWidth等非颜色数组
+    → 均不适合/不需要迁移GT
+
+【创意决策】
+  - 决策: 战斗功能色不迁移GT | 原因: 这些颜色与战斗语义强耦合(攻击=红/防御=蓝)，集中管理反而降低可读性
+  - 决策: 日志着色函数不迁移GT | 原因: text:find→color映射是运行时语义，不属于"主题"范畴
+  - 决策: RewardScreen粒子渐变色保留 | 原因: 与instTierColor动态混合，是功能性运行时效果
+
+【涉及文件】
+  - scripts/core/GameTheme.lua (修改: 新增6个screen override section + 2个字段扩展)
+  - scripts/screens/RestScreen.lua (修改: GT化)
+  - scripts/screens/CodexScreen.lua (修改: GT化)
+  - scripts/screens/TutorialEventScreen.lua (修改: GT化)
+  - scripts/widgets/CareerModal.lua (修改: GT化)
+  - scripts/widgets/EncyclopediaModal.lua (修改: GT化)
+  - scripts/widgets/TutorialModal.lua (修改: GT化)
+  - scripts/widgets/PauseMenu.lua (修改: hintColor GT化)
+
+【遗留问题】
+  - 无。P0-P6全阶段完结，所有玩家可见UI颜色已中央化到GameTheme
+
+── 迭代 #018 ── 2026-03-08 ── DMPanel纹理桥接组件全屏幕实装(Phase 1-3) ──
+【标签】#UI交互 #视觉美术
+【概述】创建DMPanel(v1.1)桥接组件，在5个屏幕(ShopScreen/RewardScreen/RestScreen/MapScreen/TitleScreen)实装DrawingMachine纹理背景，替代纯色backgroundColor
+【详细变更】
+  ▸ DMPanel 组件创建 (v1.0→v1.1):
+  - [新增] scripts/widgets/DMPanel.lua (~120行)
+    · UI.Panel子类，Render()中调用DrawingMachine替代RenderFullBackground
+    · 三种互斥渲染模式: preset/catalogKey/dmParams
+    · v1.1: 新增cornerRadius覆盖(浅拷贝)+dmOpts参数支持
+
+  ▸ Phase 1 — ShopScreen:
+  - [修改] scripts/screens/ShopScreen.lua
+    · 商品卡: Approach B嵌入DMPanel(preset="TextBox亮"/"TextBox暗")
+    · topBar: DMPanel(catalogKey="panel_brown", dmAlpha=180)
+    · 父面板: backgroundColor→透明, overflow="hidden"
+
+  ▸ Phase 2 — RewardScreen + RestScreen:
+  - [修改] scripts/screens/RewardScreen.lua
+    · root背景: DMPanel(preset="毛毯-紫")
+    · 技艺卡: DMPanel(preset="卡面框"), 保留RarityStyle边框/boxShadow
+    · 乐器面板: DMPanel(preset="TextBox亮")
+  - [修改] scripts/screens/RestScreen.lua
+    · btnRest: DMPanel(catalogKey="panel_beige", dmAlpha=200)
+    · btnPractice: DMPanel(catalogKey="panel_blue", dmAlpha=200)
+
+  ▸ Phase 3 — MapScreen + TitleScreen:
+  - [修改] scripts/screens/MapScreen.lua
+    · legendPanel: DMPanel(catalogKey="panel_beige", dmAlpha=180)
+    · topBar: DMPanel(catalogKey="panel_brown", dmAlpha=180)
+  - [修改] scripts/screens/TitleScreen.lua
+    · messageArea: DMPanel(preset="TextBox亮", cornerRadius=10)
+
+  ▸ 跳过的屏幕(评估后决定不实装):
+    · EventScreen: 选项按钮有disabled态+动态opacity，结果卡动态构建
+    · CodexScreen: 大量卡片结构复杂，边际效益递减
+    · TutorialEventScreen: 教学流程屏幕，最小视觉收益
+
+  ▸ 文档更新:
+  - [修改] docs/素材学习-按钮类.txt (追加实装提示词)
+  - [修改] docs/素材学习-边框类.txt (追加实装提示词)
+  - [修改] docs/素材学习-杂项类.txt (追加实装提示词)
+  - [修改] docs/画图机设计.txt (追加§D实装提示词章节)
+
+【创意决策】
+  - 决策: Approach B(absolute子元素)而非Approach A(直接替换Panel) | 原因: 保留父面板的RarityStyle边框/boxShadow/动画，DMPanel仅接管背景绘制
+  - 决策: MapScreen用catalog预设(panel_beige/brown)而非程序化预设 | 原因: 地图界面偏暖色调，与ShopScreen topBar保持一致的panel_brown
+  - 决策: TitleScreen只处理messageArea | 原因: 按钮有复杂入场动画系统(opacity/translateY/transition)，DMPanel集成风险高
+  - 决策: dmAlpha=180而非255 | 原因: 半透明纹理与底色融合更自然，避免纹理过于突兀
+
+【涉及文件】
+  - scripts/widgets/DMPanel.lua (新增: 纹理桥接组件v1.1)
+  - scripts/screens/ShopScreen.lua (修改: DMPanel实装)
+  - scripts/screens/RewardScreen.lua (修改: DMPanel实装)
+  - scripts/screens/RestScreen.lua (修改: DMPanel实装)
+  - scripts/screens/MapScreen.lua (修改: DMPanel实装)
+  - scripts/screens/TitleScreen.lua (修改: DMPanel实装)
+  - docs/素材学习-按钮类.txt (修改: 实装提示词)
+  - docs/素材学习-边框类.txt (修改: 实装提示词)
+  - docs/素材学习-杂项类.txt (修改: 实装提示词)
+  - docs/画图机设计.txt (修改: §D实装提示词)
+  - docs/记忆文档-架构与系统.txt (修改: 新增DMPanel控件描述)
+
+【遗留问题】
+  - EventScreen/CodexScreen/TutorialEventScreen 可在后续迭代实装
+  - 纹理面板素材(panels/)目录仍为空，catalog预设使用引擎内置纹理
+
+---
+
+## 2026-03-09 判定文字系统彻底重写 + 斜抛运动动效
+
+【背景】
+  连续5+个会话修改判定文字效果均无效果，最终发现一直在修改错误文件(RhythmTrackV2.lua)，
+  实际游戏使用 RhythmTrackV3.lua + BattleTextFX.lua。
+
+【改动内容】
+  1. 全局搜索定位真实代码: BattleTextFX.lua (独立判定文字模块)
+  2. 彻底重写 BattleTextFX.lua:
+     - 旧行为: 文字从150-210px外通过贝塞尔曲线飞入 + easeOutBack
+     - 新行为: 文字在判定线中心生成 → 线性缩放0→1(0.1s) → 停留0.32s → 斜抛飞出+淡出
+  3. Perfect/Hit: 随机角度10-75°向上斜抛(带重力抛物线), 飞行60%处碎裂
+  4. Miss: 原地颤抖 + 淡出, 无碎裂
+  5. 清理 RhythmTrackV2.lua 中的死代码(judgeTexts_/shatter/crack等)
+  6. 第二轮优化: 停留时间0.5→0.32s, 线性飞出→抛物线斜抛运动(速度+重力解析公式)
+
+【关键参数】
+  - SCALE_UP_DUR = 0.10, STAY_DUR = 0.32, FLY_DUR = 0.55
+  - FLY_SPEED: 140-220 px/s, FLY_ANGLE: 10-75°, FLY_GRAVITY = 350 px/s²
+  - 抛物线公式: x = tx + vx*t, y = ty + vy*t + 0.5*g*t²
+
+【涉及文件】
+  - scripts/widgets/BattleTextFX.lua (重写: 判定文字动效系统)
+  - scripts/widgets/RhythmTrackV2.lua (清理: 删除死代码)
+
+【经验教训】
+  - BUG-46/模式53: 修改代码前必须验证是否在活跃执行路径上，从入口文件追溯调用链
+  - 多版本文件(V2/V3)必须确认当前使用的版本，不能凭文件名猜测
+
+---
+
+## 2026-03-09 光环+几何粒子特效 + Combo里程碑显示 + BattleTextFX参数调优
+
+【改动内容】
+  1. BattleTextFX参数调优:
+     - 停留时间: 0.32→0.10s (更快节奏感)
+     - 飞出角度: 10-75°→30-75° (更倾斜更远)
+     - 初速度: 140-220→240-380 px/s (飞更远)
+     - 重力: 350→420 px/s² (弧线更明显)
+     - 飞行时间: 0.55→0.60s
+  2. Combo显示逻辑重写:
+     - 旧逻辑: comboCount_>=3 且 %3==0 时触发, comboCount_>=2 永久显示
+     - 新逻辑: 前20每5次里程碑, 20后每次PERFECT触发, comboDisplayTimer_计时(2s)+淡出(最后0.5s)
+     - GOOD命中: 不涨combo, 不持续显示combo数(timer自然衰减后消失)
+  3. 光环特效替代光圈:
+     - 旧: self.rings_单层扩散环
+     - 新: self.halos_三层(内闪光+外扩散环+柔光晕), ringSpeed随combo递增
+  4. 几何粒子(Geometry Dash风格):
+     - self.geoParticles_: 4种形状(▲■◆⬡), 随机旋转+重力+空气阻力
+     - 数量: 3+min(combo,5)个, 颜色随判定类型
+
+【涉及文件】
+  - scripts/widgets/BattleTextFX.lua (参数调优)
+  - scripts/widgets/RhythmTrackV3.lua (光环+几何粒子+combo计时器)
+
+【关键参数】
+  BattleTextFX: STAY_DUR=0.10, FLY_DUR=0.60, FLY_SPEED=240-380, FLY_ANGLE=30-75°, GRAVITY=420
+  光环: life=0.50, ringSpeed=160+combo*20, 内闪光前30%寿命
+  几何粒子: life=0.35-0.55, gravity=280, airResistance=0.98, rotSpd=±7
+
+---
+
+## 2026-03-09 BattleTextFX碎裂时机+Combo彩虹字+判定文字实装
+
+【改动内容】
+  1. BattleTextFX碎裂时机: SHATTER_FLY_FRAC 0.60→0.85（飞行85%路程后碎裂）
+  2. Combo彩虹字:
+     - 8色池: 玫红/橙/翠绿/天蓝/紫/粉紫/青/柠黄（无纯黑白，与PERFECT金色区分）
+     - Fisher-Yates洗牌抽5色，每次combo变化重新洗牌
+     - 逐字符渲染不同颜色（nvgTextBounds推进X坐标）
+  3. 实装: 移除全部devMode_保护（5处），判定文字特效正式上线
+     - NotifyHit中PERFECT/GOOD文字、MISS文字、Update、Render均无条件执行
+
+【涉及文件】
+  - scripts/widgets/BattleTextFX.lua (SHATTER_FLY_FRAC调整)
+  - scripts/widgets/RhythmTrackV3.lua (彩虹色系统+devMode移除)
+
+---
+
+## 2026-03-09 UIStyleLabTab v3.0 — 双模式(配方实验台+UI配置面板)
+
+【标签】 #UI交互 #工具链
+
+【改动内容】 #020
+  1. UIStyleLabTab 重构为双模式架构 (v2.3→v3.0):
+     - 模式A "配方实验台": 保留原有全部功能(内置配方切换、用户方案CRUD、
+       DM参数17组滑块、管线切换、导出代码)
+     - 模式B "UI配置面板" (新增): 26个UMC元素全覆盖
+       · 按13个屏幕分组(战斗/主菜单/地图/商店/奖励/事件/休息/图鉴/教学/导航/暂停/生涯/百科)
+       · 每个元素显示: 预设名+cornerRadius+dmAlpha 一行摘要
+       · 点选后展示详情: 预设切换器(全部DM.PRESETS) + 应用层参数滑块(cornerRadius/dmAlpha)
+         + dmOpts.brightness(如有) + 色彩微调(hue/saturation/brightness通过dmOpts覆盖)
+       · 单项重置/导出 + 全局重置/导出
+     - 顶部固定区共享: 标题+模式切换按钮+StylePreview(含dmAlpha模拟)
+     - 默认显示模式B(用户更常用)
+  2. StylePreview 增强:
+     - 新增 dmAlpha_ 属性, 渲染时用 nvgGlobalAlpha 模拟 DMPanel 的透明度效果
+     - 新增 infoText_ 属性, 模式B下右上角显示当前选中的configKey
+     - 标注信息增加 a=N 显示当前透明度
+  3. 模式B通过 UMC.set(key, partial) 写入运行时覆盖层, 不修改源码CONFIG表
+  4. 设计决策: 预设参数微调通过dmOpts覆盖而非直接修改预设表,
+     这样UMC.reset(key)可恢复默认, 且不影响其他使用同一预设的元素
+
+【涉及文件】
+  - scripts/widgets/debug_tabs/UIStyleLabTab.lua (v2.3→v3.0, 580行→~750行)
+
+【架构备注】
+  模式B的预设切换: 点击预设按钮→UMC.set(key,{preset=name})→loadElement重新加载
+  模式B的参数编辑: 滑块onChange→UMC.set(key,{field=value})→preview实时更新
+  两层参数合并: 预设DM参数(base) + cornerRadius覆盖 + dmOpts合并 → 最终渲染参数
+
+── 迭代 #021 ── 2026-03-09 ── StyleLab v4.0 三层持久化+版本号驱动刷新 ──
+【标签】#UI交互 #架构重构
+【概述】修复三个核心BUG: 滑块不同步/配置不持久/预设不能副本; 新增UMC持久化+版本号驱动DMPanel自动刷新+UserSchemeManager独立模块
+【详细变更】
+  ▸ UIMaterialConfig v1.1 (持久化+版本号):
+  - [修改] scripts/core/UIMaterialConfig.lua
+    · 新增 _version 内部计数器 + version() API
+    · 新增 save()/load() 持久化到 umc_overrides_v1.json
+    · 每次 set/override/reset/resetAll/batchSet 自动 save() + 版本号递增
+    · 新增 getBase()/getOverride()/hasOverride() 辅助API
+    · get() 返回浅拷贝防止外部mutation
+    · 修复数据BUG: reward.summaryCard preset "卡面框"→"卡面框-品质紫"
+    · 新增 userScheme 字段支持(与preset互斥)
+
+  ▸ DMPanel v1.4 (版本号自动刷新):
+  - [修改] scripts/widgets/DMPanel.lua
+    · 新增 configKey_/cfgVersion_ 字段
+    · Render()开头调用_checkConfigVersion(): 比较UMC版本号, 变化时自动ApplyConfig()
+    · ApplyConfig()支持userScheme字段(通过UserSchemeManager解析)
+
+  ▸ UserSchemeManager (新模块):
+  - [新增] scripts/core/UserSchemeManager.lua (~160行)
+    · 独立用户方案持久化模块, 存储到 user_schemes_v1.json
+    · API: get/save/delete/rename/copyFromPreset/list/exists/count
+    · 自动从旧格式(style_lab_presets_v2.json)迁移
+    · 所有返回值为深拷贝
+
+  ▸ UIStyleLabTab v4.0 (全重写):
+  - [修改] scripts/widgets/debug_tabs/UIStyleLabTab.lua (v3.0→v4.0)
+    · 核心修复 — 滑块同步: 提取 buildParamSliders(preview,hueBar,currentParams,onParamChange)
+      切换预设/方案时清空slidersContainer并用新参数重建全部滑块
+    · Mode A: loadParams()重建滑块容器; 用户方案管理改用USM模块
+    · Mode B: 来源选择器显示内置预设(紫色)+用户方案(绿色);
+      resolveFullParams()处理优先级 userScheme>preset>dmParams;
+      全参数编辑通过buildParamSliders+onParamChange回调写入UMC;
+      elementButtons表+updateElementBtn()动态更新按钮状态;
+      "已修改"badge显示覆盖状态; 所有修改自动保存
+
+【创意决策】
+  - 决策: 滑块容器重建而非更新 | 原因: SliderRow初始值在创建时绑定, 无法外部更新, 重建是最可靠的方案
+  - 决策: 版本号驱动而非事件订阅 | 原因: 轻量级(每帧整数比较), 无需管理订阅生命周期, DMPanel只在版本变化时刷新
+  - 决策: UserSchemeManager独立模块而非内嵌StyleLab | 原因: DMPanel/UMC也需要读取方案, 独立模块避免循环依赖
+
+【涉及文件】
+  - scripts/core/UIMaterialConfig.lua (修改: v1.0→v1.1, 持久化+版本号)
+  - scripts/widgets/DMPanel.lua (修改: v1.1→v1.4, 版本号自动刷新)
+  - scripts/core/UserSchemeManager.lua (新增: 用户方案管理)
+  - scripts/widgets/debug_tabs/UIStyleLabTab.lua (修改: v3.0→v4.0, 全重写)
+
+【遗留问题】
+  - 未来纹理素材导入: DrawingMachine需兼容直接贴图模式(用户提及)
+
+── 迭代 #022 ── 2026-03-09 ── MaterialEditOverlay游戏内材质编辑+中文标签+使用指南 ──
+【标签】#开发者工具 #UX改善 #文档
+【概述】三轮反思分析画图机开发者体验痛点, 实现三大改进:
+  1) UMC中文标签体系 — 26个configKey全部中文化
+  2) MaterialEditOverlay — 游戏内实时材质编辑浮动面板(6个屏幕, 战斗时停)
+  3) 画图机使用指南 — 面向开发者的完整操作手册
+【详细变更】
+  ▸ UMC 中文标签 + Mode B 改进:
+  - [修改] scripts/core/UIMaterialConfig.lua
+    · 新增 LABELS 表: 26个configKey→{label, desc}中文映射
+    · 新增 getLabel(key)/getLabels() API
+  - [修改] scripts/widgets/debug_tabs/UIStyleLabTab.lua
+    · Mode B 元素列表: 英文shortName→中文cnLabel(UMC.getLabel)
+    · 新增每元素「↺」快速重置按钮(btnRow布局)
+    · 已修改元素橙色高亮, 详情区显示中文标签+描述
+
+  ▸ MaterialEditOverlay 游戏内材质编辑:
+  - [新增] scripts/widgets/MaterialEditOverlay.lua (~430行)
+    · SCREEN_KEYS: 13屏幕→configKey[]映射
+    · CreateEditButton(screenName, parentWidget, opts): GM-only浮动按钮
+    · 浮动面板: 元素选择器 + 预设切换 + 6快捷滑块(透明度/圆角/亮度/顶部反光/饱和度/色相)
+    · 战斗时停: opts.onPause/onResume回调
+    · 版本号驱动: 修改UMC→DMPanel自动刷新
+
+  ▸ 6屏幕集成编辑材质按钮:
+  - [修改] scripts/screens/TitleScreen.lua (+require +CreateEditButton)
+  - [修改] scripts/screens/MapScreen.lua (+require +CreateEditButton)
+  - [修改] scripts/screens/ShopScreen.lua (+require +CreateEditButton)
+  - [修改] scripts/screens/EventScreen.lua (+require +CreateEditButton)
+  - [修改] scripts/screens/RestScreen.lua (+require +CreateEditButton)
+  - [修改] scripts/screens/BattleScreenV2.lua (+require +CreateEditButton +PauseGame/ResumeGame时停)
+
+  ▸ 使用指南文档:
+  - [新增] docs/画图机使用指南.txt
+    · 十章完整指南: 快速入门/核心概念/元素速查/实战教程/滑块说明/持久化/进阶技巧/FAQ/层级速查/文件位置
+
+【涉及文件】
+  - scripts/core/UIMaterialConfig.lua (修改: LABELS+getLabel API)
+  - scripts/widgets/debug_tabs/UIStyleLabTab.lua (修改: 中文标签+重置按钮)
+  - scripts/widgets/MaterialEditOverlay.lua (新增: 游戏内材质编辑)
+  - scripts/screens/TitleScreen.lua (修改: +MaterialEditOverlay按钮)
+  - scripts/screens/MapScreen.lua (修改: +MaterialEditOverlay按钮)
+  - scripts/screens/ShopScreen.lua (修改: +MaterialEditOverlay按钮)
+  - scripts/screens/EventScreen.lua (修改: +MaterialEditOverlay按钮)
+  - scripts/screens/RestScreen.lua (修改: +MaterialEditOverlay按钮)
+  - scripts/screens/BattleScreenV2.lua (修改: +MaterialEditOverlay按钮+战斗时停)
+  - docs/画图机使用指南.txt (新增: 完整操作手册)
+  - docs/记忆文档-架构与系统.txt (更新: 5.8.1节)
+
+
+── 迭代 #023 ── 2026-03-09 ── MaterialEditOverlay v2.0 可拖拽全参数编辑浮窗 ──
+【标签】#开发者工具 #UX改善 #BUG修复
+【概述】根据用户反馈完全重写 MaterialEditOverlay:
+  1) UIEditOverlay 被 MaterialEditOverlay 按钮遮挡导致不可用 → 修复互斥+降低z-index
+  2) 编辑面板遮挡过多游戏画面 → 改为 270px 宽可拖拽浮窗
+  3) 参数太少只有6个 → 暴露全部18组40+参数(手风琴折叠)
+【详细变更】
+  ▸ MaterialEditOverlay v2.0 完全重写:
+  - [重写] scripts/widgets/MaterialEditOverlay.lua (337→573行)
+    · 可拖拽浮窗: 270px宽, 标题栏OnPanStart/OnPanMove拖拽, 边界限制
+    · 全参数暴露: 遍历DM.PARAM_GROUPS 18组, DM.PARAM_META 40+参数
+    · 手风琴折叠: expandedGroups_状态, 点击组名展开/折叠
+    · 预设切换: prev/next按钮+当前名称, 替代30+按钮wrap占空间
+    · 用户方案切换: 方案prev/next + 预设/方案模式一键切换
+    · Toggle控件: boolean参数ON/OFF按钮
+    · 纹理管线联动: pipeline=false时隐藏TP-系列参数组
+    · 互斥修复: Open时自动关闭UIEditOverlay
+    · 按钮z-index: 998→80, 不再遮挡UIEditOverlay(90~100)
+    · 半透明面板: alpha=220, 可看到背景游戏画面
+    · 特殊参数: dmAlpha+cornerRadius 始终显示在顶部(不在PARAM_GROUPS中)
+
+【涉及文件】
+  - scripts/widgets/MaterialEditOverlay.lua (完全重写)
+
+
+── 迭代 #024 ── 2026-03-09 ── UIEditOverlay/MaterialEditOverlay 全面修复 ──
+【标签】#BUG修复 #开发者工具 #性能优化
+【概述】修复用户反馈的3个编辑器问题 + 诊断UIEditOverlay历史遗留BUG:
+  1) MaterialEditOverlay滑块/Toggle延迟 → UMC.setQuiet消除每帧I/O
+  2) 战斗中编辑器弹出暂停面板 → FreezeBattle轻量冻结(教程式时停)
+  3) UIEditOverlay"能打开但改不了" → pointerEvents="none"阻断子元素命中测试
+【详细变更】
+  ▸ UIMaterialConfig 新增高频操作API:
+    - UMC.setQuiet(key, partial): 修改内存+递增version, 不写磁盘
+    - UMC.overrideQuiet(key, full): 全量替换, 不写磁盘
+    - DMPanel通过version检测变化自动刷新, 无需每帧落盘
+
+  ▸ BattleScreenV2 新增轻量冻结:
+    - FreezeBattle(): RhythmEngineV2.Pause() + AudioManager.PauseBGMOnly(), 无暂停面板
+    - UnfreezeBattle(): 恢复引擎+BGM, 还原battle_.phase
+    - MaterialEditOverlay回调从PauseGame/ResumeGame改为FreezeBattle/UnfreezeBattle
+
+  ▸ MaterialEditOverlay v2.1 修复:
+    - 所有onChange改用setDmOptQuiet→UMC.setQuiet (消除I/O阻塞)
+    - dirty_标记 + saveIndicator_ ("*未保存"橙色 / "已保存"绿色)
+    - 添加"保存"按钮, Close()自动保存dirty数据
+    - Toggle onClick添加SetStyle立即更新视觉
+    - 拖拽API修正: event.translationX→event.totalDeltaX
+    - 预设切换改用UMC.overrideQuiet
+
+  ▸ UIEditOverlay 根因修复 (BUG-48):
+    - 根因: 背景widget设pointerEvents="none", UI框架findWidgetAt()跳过整棵子树
+    - 修复: Open()中将"none"临时改为"box-none"(自身不拦截,子元素可交互)
+    - Close()中恢复原始pointerEvents值
+    - 新增savedPointerEvents_状态变量
+
+【BUG编号】BUG-48(UIEditOverlay不可交互), BUG-49(MaterialEditOverlay延迟)
+【涉及文件】
+  - scripts/core/UIMaterialConfig.lua (新增setQuiet/overrideQuiet)
+  - scripts/screens/BattleScreenV2.lua (新增FreezeBattle/UnfreezeBattle)
+  - scripts/widgets/MaterialEditOverlay.lua (v2.1修复)
+  - scripts/widgets/UIEditOverlay.lua (pointerEvents修复)
+
+---
+
+## #025 — 编辑系统合并 + 三重数据备份 + 攻略文档 (2026-03-09)
+#UI交互 #架构重构 #文档维护
+
+【概述】三项重要改进:
+  1) 材质编辑+UI布局编辑合并为统一面板(一个"编辑"按钮)
+  2) UMC/USM三重数据备份(本地文件+clientScore云+F12日志)
+  3) 新增编辑系统攻略文档
+
+【详细变更】
+
+  ▸ MaterialEditOverlay + UIEditOverlay 合并:
+    - 删除 LAYOUT_MAP 映射表(仅3项，不完整)
+    - LAYOUT_PROPS 改为字典结构, 新增left/right/bottom属性
+    - rebuildScrollContent 新增"UI布局调整"区域:
+      直接遍历 UIEditOverlay.ELEMENTS[currentScreen_] 所有元素
+      每个元素一个手风琴折叠组, 含滑块+重置按钮
+    - Open() 接受 opts.uiTargets + opts.contextInfo
+    - CreateEditButton 文案"编辑材质"→"编辑", 支持 getUITargets 参数
+    - 5个屏幕(Title/Map/Shop/Event/Rest)统一为单一编辑按钮
+      移除 UIEditOverlay.CreateEditButton 调用
+
+  ▸ UMC 三重数据备份:
+    - save() 新增 cloudBackup(): clientScore:Set("umc_cloud_v1", OVERRIDES)
+    - save() 新增 f12LogExport(): print("[UMC_BACKUP_START]" + JSON)
+    - load() 改为: 本地优先 → 本地为空时 _restoreFromCloud() 从云端恢复
+    - 恢复后自动写回本地文件
+
+  ▸ USM 三重数据备份:
+    - persist() 新增 cloudBackup(): clientScore:Set("usm_cloud_v1", schemes_)
+    - persist() 新增 f12LogExport(): print("[USM_BACKUP_START]" + JSON)
+    - loadFromDisk() 改为: 本地优先 → 本地为空时 _restoreFromCloud()
+
+  ▸ 新增攻略文档:
+    - docs/编辑系统攻略.md: 材质&UI布局编辑完整使用指南
+    - 覆盖: 操作流程、参数说明、三重备份机制、架构概览
+
+【云变量Key汇总】
+  - umc_cloud_v1: UIMaterialConfig 材质覆盖备份
+  - usm_cloud_v1: UserSchemeManager 用户方案备份
+  - beat_eve_debug: DataOverride UI布局+全局覆盖(已有)
+
+【涉及文件】
+  - scripts/widgets/MaterialEditOverlay.lua (合并UI布局编辑)
+  - scripts/core/UIMaterialConfig.lua (三重备份)
+  - scripts/core/UserSchemeManager.lua (三重备份)
+  - scripts/screens/RestScreen.lua (单一编辑按钮)
+  - scripts/screens/EventScreen.lua (单一编辑按钮)
+  - scripts/screens/ShopScreen.lua (单一编辑按钮)
+  - scripts/screens/MapScreen.lua (单一编辑按钮)
+  - scripts/screens/TitleScreen.lua (单一编辑按钮)
+  - docs/编辑系统攻略.md (新增)
+
+
+## #026 — 攻略文档补充渲染管线与TP纹理模式 (2026-03-10)
+#文档维护
+
+【概述】
+  编辑系统攻略 v2.2: 补充了 DrawingMachine 双管线架构（程序化 vs 纹理）
+  和 TP 纹理模式系统的完整说明，包括参数组显隐规则。
+
+【变更详情】
+  ▸ 攻略文档 §3 材质编辑 重写:
+    - 3.3 双管线架构: 程序化管线(NanoVG L0-L9) vs 纹理管线(TP)，互斥切换规则
+    - 3.4 程序化管线 8+1 层渲染: L0-L9 完整参数表 + 使用技巧
+    - 3.5 纹理管线(TP): TP-纹理选择(3种渲染模式)、TP-九宫格切片、TP-叠色、TP-描边
+    - 3.6 参数组显隐速查表: 各参数组在两种管线下的可见性矩阵
+    - 3.7 重置
+
+【涉及文件】
+  - docs/编辑系统攻略.md (更新 v2.2)
+
+
+## #027 — 常驻服务器 + serverCloud 升级规划讨论 (2026-03-10)
+#架构规划 #讨论
+
+【概述】
+  讨论引擎 3月9日更新的常驻服务器 + 服务端云变量功能。
+  确定三层配置架构方案,记录实施计划,待后续实施。
+
+【讨论要点】
+  ▸ 常驻服务器: 单人随进随出模式(persistent_world)
+  ▸ 正式上线需等 3/20 TapTap强更; 测试阶段现在可用
+  ▸ 三层配置架构:
+    - 第3层(最高优先): 玩家个人偏好 (clientCloud)
+    - 第2层: 开发者发布配置 (serverCloud)
+    - 第1层(兜底): 代码硬编码默认值
+  ▸ 核心价值: 开发者调UI后直接发布,不再需要AI搬运JSON
+  ▸ 附带功能: 玩家云存档(类Steam) + Debug面板复活
+
+【状态】讨论完成, 待实施
+【详细规划】见 记忆文档-架构与系统.txt §5.3.3
+
+
+## #028 — serverCloud规划v3: 两手都要抓 + client.log桥接 (2026-03-10)
+#架构规划 #讨论
+
+【概述】
+  深化serverCloud升级方案: 确定"两手都要抓"最终架构,
+  发现 client.log 跨平台导出桥替代F12方案。
+
+【讨论要点】
+  ▸ "两手都要抓"最终决策:
+    - Hand 1: serverCloud保障开发者数据安全+实时发布
+    - Hand 2: 导出烘焙到代码,保障离线/APK/EXE场景
+    - 结论: 两者缺一不可
+  ▸ 跨平台导出桥: 游戏print()→logs/client.log→AI直接读取
+    - 替代F12方案(F12仅Windows可用)
+    - 流程: 点击导出→print标记JSON→AI读日志→写developer_defaults.lua
+  ▸ .gitignore补全: 清理118个误跟踪的.tmp文件
+
+【涉及文件】
+  - docs/记忆文档-架构与系统.txt §5.3.3 (更新至v3)
+  - .gitignore (补全忽略规则)
+
+【状态】讨论完成, 待实施
+
+
+## #029 — UI素材生成指南文档 (2026-03-10)
+#文档 #美术
+
+【概述】
+  创建 docs/UI素材生成指南.txt, 列出10个游戏界面的AI画图提示词、
+  ASCII布局图、当前素材清单、可提取素材清单。
+  用于"截图→画图AI重绘→抠图→导入替换"的UI美化工作流。
+
+【覆盖界面】(按优先级)
+  ★★★ TitleScreen / BattleScreen / MapScreen
+  ★★☆ ShopScreen / EventScreen / RestScreen / RewardScreen
+  ★☆☆ CodexScreen / TutorialEventScreen / PauseMenu
+
+【涉及文件】
+  + docs/UI素材生成指南.txt (新增, 608行)
+
+【状态】已完成
+
+
+## #030 — ScreenTransition幕布图标装饰+缩放跳变修复 (2026-03-11)
+#UI交互 #BUG修复 #视觉美术
+
+【概述】
+  实现屏幕过渡幕布上的技艺/乐器图标花纹装饰,并修复切屏时图标"缩放跳变"问题(BUG-50)。
+  跨两个会话完成,包含多次误判和回退。
+
+【详细变更】
+  ▸ 幕布图标装饰系统:
+  - [新增] scripts/core/ScreenTransition.lua
+    · 53张图标预加载(21乐器JPG + 32技艺PNG),渐进式加载(3张/帧)
+    · 每次过渡随机生成7-8个图标,±20°倾斜,互不重叠(minDist=1.25x)
+    · 乐器:技艺比例为加权随机(中间概率高,极端最多2:6)
+    · 图标面积约4%屏幕,90%不透明度
+    · 乐器图标用nvgImagePatternTinted渲染(彩色JPG→灰白)
+    · 技艺图标用nvgImagePattern渲染(透明PNG)
+    · 裁切到黑幕纯黑区域(nvgIntersectScissor)
+
+  ▸ Hold停留时间:
+  - [修改] ScreenTransition.lua
+    · 从2帧计数改为0.25秒timer,确保花纹有足够展示时间
+
+  ▸ BUG-50修复 — 切屏后UI坐标空间变化导致图标跳变:
+  - [修复] ScreenTransition.lua
+    · 根因: UI.GetWidth()/GetHeight()在不同屏幕间返回不同值
+      (TitleScreen 1062x1080 vs CodexScreen 1003x1020)
+    · 误判1: 渐进式加载(以为是nvgCreateImage批量调用) → 未修复
+    · 误判2: HOLD_SETTLE_TIME纯黑等待+重建布局 → 更糟(两张图)
+    · 误判3: 检测W/H变化重新生成布局 → 仍有跳变
+    · 最终方案: nvgScale(W/layoutW_, H/layoutH_)补偿坐标空间差异
+      在hold和drawCornerCurtain的renderIcons调用处都加了补偿
+
+【BUG编号】BUG-50
+【创意决策】
+  - 决策: 用nvgScale补偿而非重建布局 | 原因: 重建会导致图标位置突变(两张图),scale是零跳变的
+
+【涉及文件】
+  - scripts/core/ScreenTransition.lua (主要修改)
+
+【遗留问题】
+  - 无
+
+
+================================================================================
+#031 战斗反馈文字颜色全面审计 (autoColor扩展)
+================================================================================
+日期: 2026-03-13
+标签: #UI交互 #视觉美术
+触发: 用户发现部分反馈文字使用默认白色,语义不够直观
+
+【背景】
+  BattleSideAnnounce(左右浮动文字)和BattleStatusBar(中间状态栏)各有独立的
+  autoColor(text)函数,通过text:find()关键词匹配自动着色。原先覆盖范围不全,
+  大量反馈文字落入默认色,缺乏语义区分。
+
+【BattleSideAnnounce.lua autoColor 扩展】(v1.6.5→v1.6.9)
+  ▸ 新增规则:
+    - "被封"/"超时" → 红色{255,80,80} (封印/超时=负面)
+    - "节拍器" → 绿色{100,220,130} (与"治疗"/"恢复"同组)
+    - "跳音"/"免耗"/"铃鼓" → 金色{255,200,80} (与"技艺"/"发动"同组)
+    - "通过" + "[23]/3" 条件匹配 → 绿色 (跟拍通过2/3+才绿,不足则默认白)
+    - "免疫.*伤害" → 橙色{255,170,50} (致命保护,优先于"伤害"红色规则)
+    - "造成.*伤害" → 绿色{100,220,130} (我方输出,优先于"伤害"红色规则)
+  ▸ 优先级修复:
+    - P0: "防御被封!"原本匹配"防御"(蓝色),调整优先级使"被封"(红色)先匹配
+    - "免疫.*伤害"(橙)和"造成.*伤害"(绿)必须排在"伤害"(红)之前
+
+【BattleStatusBar.lua autoColor 扩展】
+  ▸ 新增规则:
+    - "丧失"/"败北"/"淘汰" → 红色{255,90,90}
+    - "超时" → 红色{255,90,90}
+    - "下降" → 橙色{255,170,50} (节奏感下降=警告)
+    - "胜利"/"重新开始" → 金色{255,215,0}
+    - "绝响"/"双颈"/"军鼓" → 金色{255,200,80} (乐器效果)
+    - "回复"/"安可" → 绿色{100,220,120}
+
+【用户修正记录】(多轮反馈)
+  1. "跟拍通过"初版全绿 → 用户要求未满2/3时默认白 → 加条件text:find("[23]/3")
+  2. "免疫伤害"初版绿色 → 用户要求橙色(致命保护) → 改{255,170,50}
+  3. "坚韧"规则 → 用户确认已从游戏中移除,跳过
+
+【涉及文件】
+  - scripts/widgets/BattleSideAnnounce.lua (autoColor函数扩展, ~178行)
+  - scripts/widgets/BattleStatusBar.lua (autoColor函数扩展, ~150行)
+
+【遗留问题】
+  - 无
+
+── 迭代 #025 ── 2026-03-15 ── SaveManager防空数据覆盖+危险操作弹窗强化 ──
+【标签】#BUG修复 #UI交互
+【概述】修复云端存档被空数据覆盖的问题(3层防护), 重新设计TitleScreen两个危险操作弹窗(新游戏确认+存档读取失败)
+【详细变更】
+  ▸ SaveManager防空数据覆盖 (3层防护):
+  - [修改] scripts/core/SaveManager.lua (~417行)
+    · isValidSave()增强: seed~=nil AND playerHp>0 AND currentLayer>=1
+    · 新增getProgressScore(): currentLayer×1000 + completedNodes×10 + skills×5
+    · Save()写前防降级: 云端写前读取现有数据, 进度分更低则拒绝云端写入
+    · Load()择优: 云端+本地同时比较, 取进度分更高者
+    · 每次Save自动记录 _savedAt = os.time()
+
+  ▸ TitleScreen 新游戏确认弹窗(confirmModal_)重新设计:
+  - [修改] scripts/screens/TitleScreen.lua (~1524行)
+    · 标题: "删除存档并重新开始"
+    · 红色 "\!\! 危险操作 \!\!" 警告头 + 分隔线
+    · 明确列出删除内容(进度/技艺/乐器/金币/基本功)
+    · 注明图鉴和生涯统计不受影响
+    · 按钮: "返回"(安全) + "删除并重开"(红色危险样式)
+
+  ▸ TitleScreen 存档读取失败弹窗(errorModal)重新设计:
+  - [修改] scripts/screens/TitleScreen.lua
+    · 红色 "\!\! 网络异常 \!\!" 警告头
+    · 提示"建议先检查网络后重试, 避免丢失进度"
+    · "重试读取"为主按钮(推荐), 二次失败不再静默开新游戏而是重新弹窗
+    · "删除并重开"红色危险样式, 需二次确认(嵌套confirmDel弹窗)
+
+  ▸ 修复孤立meta文件:
+  - [删除] assets/image/nav_bg2_A_手绘地图.png.meta (对应png从未存在)
+  - [删除] assets/image/nav_bg2_B_公告栏.png.meta
+  - [删除] assets/image/nav_bg2_D_笔记本.png.meta
+
+【BUG编号】BUG-53(存档被空数据覆盖)
+【创意决策】
+  - 决策: Save防降级用进度分而非时间戳 | 原因: 跨设备时钟不同步,进度分更可靠
+  - 决策: errorModal重试失败后重新弹窗而非静默开新游戏 | 原因: 原逻辑会在网络不稳定时悄无声息覆盖云端存档
+  - 决策: 删除操作需二次确认 | 原因: 存档不可恢复,防止误操作
+
+【涉及文件】
+  - scripts/core/SaveManager.lua (防空数据覆盖3层防护, ~417行)
+  - scripts/screens/TitleScreen.lua (两个危险弹窗重设计, ~1524行)
+  - docs/记忆文档-架构与系统.txt (5.3节更新持久化策略)
+
+【遗留问题】
+  - 无
+
+================================================================================
+迭代 #034 — 商店已购卡片淡出消失
+================================================================================
+
+【日期】2026-03-15
+【标签】#UI交互
+【概述】
+  商店购买物品后，卡片不再显示"已售"灰色状态，改为播放 LootBeam 流光
+  特效后逐帧淡出消失，原位留白不重排，露出老板立绘。
+
+【详细改动】
+  ▸ 购买后卡片淡出（方案B）:
+    · 新增 fadeOutQueue_ 模块级队列，管理待淡出的卡片
+    · 购买成功后：隐藏购买按钮 → 加入淡出队列（delay=0.6s, fadeDur=0.4s）
+    · ShopScreen.Update 逐帧处理：等待 LootBeam 飞行 → 手动插值淡出 → 完成后禁用点击
+    · 卡片淡出后保留占位（不 RemoveChild），原地留白不触发 Flexbox 重排
+    · DMPanel 纹理层通过 dmAlpha_ 属性同步淡出（SetStyle opacity 对 NanoVG 渲染无效）
+
+【创意决策】
+  - 决策: 方案B（动画后消失）而非方案A（立即消失） | 原因: 有视觉反馈不突兀
+  - 决策: 原地留白不重排 | 原因: 用户要求，且重排会打断浏览节奏
+  - 决策: 手动逐帧插值而非 CSS transition | 原因: DMPanel NanoVG 渲染不响应 CSS transition
+
+【涉及文件】
+  - scripts/screens/ShopScreen.lua (~730行)
+
+【遗留问题】
+  - 无
+
+--------------------------------------------------------------------------------
+迭代 #036 | 2026-03-17 | v1.18.0
+--------------------------------------------------------------------------------
+【标签】#UI交互 #性能优化
+【摘要】LoadingScreen v2 美化 — 从纯文字进度条升级为视觉丰富的加载画面
+
+【详细内容】
+  1. 背景层：选卡背景图（image/选卡背景.png）+ 暗色渐变遮罩 + 暗角聚焦
+  2. Logo：用 image/logo.png 替代文字标题，带紫色微光晕效果
+  3. 进度条美化：
+     - 多层渲染：阴影 → 暗色轨道 → 紫色渐变填充 → 顶部高光 → 流动光效 → 末端发光点
+     - DrawingMachine ornate_frame_1 卷纹九宫格装饰边框叠加
+  4. 鼠标/触摸互动：
+     - 鼠标移动即生成紫色光点粒子（不需按住，帧间位移检测 threshold=0.002）
+     - 点击/触摸产生涟漪圆环向外扩散消散
+     - 粒子数量上限 60，带微重力飘散
+  5. 环境粒子：旋转浮动音符，半透明，持续 3-8 秒后重生
+  6. DWP 兼容：nvgCreateImage 每 0.5s 尝试一次，纹理可用前用纯 NanoVG 兜底
+  7. 虚拟最低停留时间 1.0s（timeCap 机制），避免 Web 端闪屏
+  8. 提示文字修复：displayProgress_ >= 0.99 才显示"加载完成"，而非 downloadDone_
+
+【涉及文件】
+  - scripts/screens/LoadingScreen.lua (完整重写, ~580行)
+
+【遗留问题】
+  - 无
+
+--------------------------------------------------------------------------------
+迭代 #037 | 2026-03-30 | v1.23.2 → v1.23.5
+--------------------------------------------------------------------------------
+【标签】#UI交互 #BUG修复 #战斗机制
+【摘要】战斗界面三项改进 + 等宽字体删除 + 标题按钮字体优化
+
+【详细内容】
+  1. Twemoji 线程报错修复 (v1.23.2):
+     - LOG_NONE 静默窗口从 3s 扩展到 10s，覆盖 Loading→Title→首局完整流程
+     - 竞态条件导致报错时有时无，10s 窗口确保覆盖所有首次 emoji 渲染
+  2. 删除等宽字体 FiraCode (v1.23.3):
+     - FiraCode 不支持中文，全部显示为方框
+     - 21 个文件中的 mono/mono-bold 引用替换为 sans（普惠体）
+     - FontStyleConfig.FONT_FAMILIES 和 main.lua 字体注册同步清理
+  3. 标题按钮字体改为标题黑 (v1.23.4):
+     - FSC 默认 title.btn_text 从 "sans" 改为 "impact"
+     - 添加 paddingTop = fontSize * 0.12 补偿标题黑的视觉偏移
+  4. 战斗技艺文本后缀 (v1.23.5):
+     - "需1" → "需1音", "需2" → "需2音", 幽灵静 "耗1蓄" → "耗1音蓄"
+  5. 战斗字体覆盖一次性重置 (v1.23.5):
+     - FontStyleConfig.ResetScreenOverrides("Battle") 清除所有 battle.* 覆盖
+  6. FSC 实时监听 (v1.23.5):
+     - BattleScreenV2 注册 FSC.Listen，编辑器改字体/字号立即更新 UI.Label
+     - 给 playerNameLabel/enemyNameLabel/rhythmDescLabel 补 id
+     - NanoVG widget 天然每帧读 FSC.Get，已实时；UI.Label 需要 Listen 回调
+
+【涉及文件】
+  - scripts/main.lua (Twemoji 窗口, 字体注册)
+  - scripts/core/FontStyleConfig.lua (ResetScreenOverrides, 删除 mono)
+  - scripts/battle/BattleUIUpdater.lua (技艺文本后缀)
+  - scripts/battle/BattleUIBuilder.lua (补 id)
+  - scripts/screens/BattleScreenV2.lua (FSC.Listen + ResetScreenOverrides)
+  - 21个文件 mono→sans 替换
+
+【遗留问题】
+  - ResetScreenOverrides 是一次性调用，后续用户可在编辑器里自由调整（实时生效）
+  - 如需持久化保留重置效果，需去掉 Create 中的 ResetScreenOverrides 调用
+
+--------------------------------------------------------------------------------
+迭代 #038 | 2026-03-30 | v1.24.2 → v1.25.0
+--------------------------------------------------------------------------------
+【标签】#UI交互 #性能优化
+【摘要】FSC BindWidget 就地更新机制——替代全局静默重建，编辑器字体修改实时生效
+
+【详细内容】
+  1. 核心机制 — FSC.BindWidget + FSC.Label/FSC.Button 工厂函数:
+     - FSC.Label(roleKey, props): 创建 UI.Label 并自动绑定 FSC 字体
+     - FSC.Button(roleKey, props): 创建 UI.Button 并自动绑定 FSC 字体
+     - FSC.BindWidget(roleKey, widget): 手动绑定（供 isMobile 等条件场景）
+     - NotifyChange 遍历 boundWidgets_ 就地 SetStyle，pcall 清理已销毁 widget
+     - ScreenManager.DoSwitch 切屏前 ClearAllBindings 防止过期引用
+  2. 移除旧全局刷新机制:
+     - 删除: SetupAutoRefresh, DoSilentRebuild, MarkSelfManaged
+     - 删除: SCREEN_TO_REGISTER, roleToScreen_, GetScreenForRole
+     - 删除: selfManagedScreens_, autoRefreshCallback_, allRoleKeys_
+     - 清理 ScreenManager FSC 防抖定时器 (fscRefreshPending_ 等)
+     - 清理 main.lua 的 SetupFSCAutoRefresh() 调用
+     - 清理 BattleScreenV2 的 MarkSelfManaged 调用
+  3. 转换 7 个 Screen 的 FSC.Get 为 FSC.Label/FSC.Button (88 处):
+     - RestScreen: 13 处 → FSC.Label
+     - MapScreen: 36 处 → FSC.Label/FSC.Button
+     - RewardScreen: 46 处 → FSC.Label/FSC.Button
+     - CodexScreen: 30 处 → FSC.Label/FSC.Button
+     - ShopScreen: 28 处 → FSC.Label/FSC.Button
+     - EventScreen: 8 处 → FSC.Label
+     - TutorialEventScreen: 8 处 → 手动 BindWidget（isMobile 条件保留）
+  4. 保留不转换的 Screen:
+     - TitleScreen: 已有 Update 帧同步机制（复杂缩放比例计算）
+     - LoadingScreen: NanoVG 渲染每帧重读 FSC.Get，天然实时
+     - BattleScreenV2: 已有 FSC.Listen 回调机制（自管理）
+  5. 优势对比（vs 旧方案）:
+     - ❌ DoSwitch 重建: 切屏音效+编辑器窗口关闭
+     - ❌ DoSilentRebuild: 百叶窗关闭重开+丢失实时预览
+     - ✅ BindWidget 就地更新: 无重建、无音效、编辑器窗口保持、实时生效
+
+【涉及文件】
+  - scripts/core/FontStyleConfig.lua (核心: BindWidget/Label/Button/NotifyChange)
+  - scripts/core/ScreenManager.lua (清理旧机制, 添加 ClearAllBindings)
+  - scripts/main.lua (清理 SetupFSCAutoRefresh)
+  - scripts/screens/BattleScreenV2.lua (清理 MarkSelfManaged)
+  - scripts/screens/RestScreen.lua (13处转换)
+  - scripts/screens/MapScreen.lua (36处转换)
+  - scripts/screens/RewardScreen.lua (46处转换)
+  - scripts/screens/CodexScreen.lua (30处转换)
+  - scripts/screens/ShopScreen.lua (28处转换)
+  - scripts/screens/EventScreen.lua (8处转换)
+  - scripts/screens/TutorialEventScreen.lua (8处手动BindWidget)
+
+【遗留问题】
+  - Widget 文件（PauseMenu 28处, CareerModal 26处等）暂未转换，后续按需
+
+迭代 #046 | 2026-04-02 | v1.25.12 → v1.25.19
+--------------------------------------------------------------------------------
+【标签】#战斗机制 #技艺乐器 #架构重构
+【摘要】十二律系统数据逻辑层全量实现（Step 0~4B），含抽取算法、调音移除、引擎重定向
+
+【详细内容】
+  1. SkillData 基调标记+关键词字典 (Step 0):
+     - vitality/overdrive/distortion 标记 keynote=true
+     - 新增 KeywordDict(4词条说明)、KeywordColors(4色值)
+     - 新增 IsKeynote(id)、GetKeywords(id) 查询函数
+  2. GameRun 十二律槽位数据 (Step 2A):
+     - state_ 新增 skillSlotCap=12, enableSkillSlotCap=false
+     - battleTracking_ 新增 activeSkills=nil（前向声明解决作用域问题）
+     - 管理函数: GetSkillSlotCap/ChangeSkillSlotCap/SetSkillSlotCapEnabled/IsSkillSlotCapEnabled
+  3. DrawActiveSkills 抽取算法 (Step 2B):
+     - 基调永久激活不占槽、钉选优先填充、普通技艺种子洗牌(SeedManager.BATTLE)
+     - HasActiveSkill/GetActiveSkillStack: 有activeSkills查active，无则fallback全量
+     - GetActiveSkills: UI用有序列表，合并基调+激活
+     - 未启用十二律时全量fallback，零行为变化
+  4. 调音移除逻辑 (Step 2C):
+     - RemoveSkill: 永恒检查→移除skillOrder/skills→_OnSkillRemoved效果反转
+     - _OnSkillRemoved: overdrive蓄力-1/distortion惩罚-4/vitality最大HP-12
+     - GetTuningPrice: 阶梯定价 25/50/75/100（按技艺数6/11/15阈值）
+  5. SIEngine+SIPreviewCalculator 重定向 (Step 3+6):
+     - hasSkill(id) → GameRun.HasActiveSkill(id)
+     - skillStack(id) → GameRun.GetActiveSkillStack(id)
+     - 修正 prelude 处理中遗漏的直接 GameRun.GetSkillStack 调用
+  6. DevTestModal 集成 (Step 5):
+     - 十二律开关按钮 + 槽位上限滑块(1-20, 默认12)
+     - applyDevState 中同步 SetSkillSlotCapEnabled + skillSlotCap
+  7. 战斗启动/重启同步 (Step 4A+4B):
+     - SIEngine.OnBattleStart: ResetBattleTracking 后立即 DrawActiveSkills
+     - BattleScreenV2.RestartBattleRound: 同步添加 DrawActiveSkills 调用
+
+【涉及文件】
+  - scripts/data/SkillData.lua (408→461行, 基调标记+关键词系统)
+  - scripts/core/GameRun.lua (590→852行, 槽位管理+抽取算法+调音移除)
+  - scripts/battle/SkillInstrumentEngine.lua (869→871行, hasSkill/skillStack重定向)
+  - scripts/battle/SIPreviewCalculator.lua (567行, 同上重定向)
+  - scripts/widgets/DevTestModal.lua (549→569行, 十二律开关+滑块)
+  - scripts/screens/BattleScreenV2.lua (2298→2351行, 重启时DrawActiveSkills)
+
+【遗留问题】
+  - Step 7A/7B/7C: 商店调音UI（需用户审核视觉方案）
+  - Step 8A/8B/8C/8D: 关键词标签UI系统（需AI生图+用户审核）
+  - Step 4C/4D: 十二律盘入场动画（最复杂视觉，需AI生图+用户审核）
+
+
+迭代 #047 | 2026-04-02 | v1.25.20 → v1.25.24
+--------------------------------------------------------------------------------
+【标签】#十二律UI #商店界面 #调音系统
+【摘要】十二律UI层 Step 7A~7C：商店调音按钮+弹窗+技艺卡牌化
+
+【详细内容】
+  1. 调音按钮组件 (Step 7A, v1.25.22):
+     - CreateTuneButton: DMPanel背景(configKey=shop.tuneButton)+调音图标+文字+价格
+     - 永恒技艺检测决定可用状态(置灰/不可点击)
+     - 手机端: right=5%, top=32%; 桌面端: 离开按钮下方12px
+  2. 调音弹窗交互 (Step 7B, v1.25.23):
+     - TuningModal.lua 独立组件 (~450行)
+     - 技艺列表: DMPanel卡片+图标+名称+品阶+描述+关键词标签
+     - 永恒技艺: 透明度0.45+"不可移除"标记+MISS音效
+     - 选中高亮: 紫色边框(2px)+确认面板显示
+     - 确认面板: 名称+价格+确认按钮→执行RemoveSkill+ChangeGold
+     - editHost_覆盖层模式(复制自EncyclopediaModal)
+     - UMC: shop.tuneModal(panel_gothic/mystical) + shop.tuneSkillCard(panel_gothic/neon)
+  3. 商店技艺卡牌化 (Step 7C, v1.25.24):
+     - CreateSkillShopCard: 竖向卡牌(150x260), 比RewardScreen(210x335)更紧凑
+     - 技艺区横向排列: flexDirection=row + flexWrap=wrap + justifyContent=center
+     - 乐器区保持横向条目不变
+     - UMC: shop.skillCard.{beginner,advanced,expert} 复用catalogKey=skill_card_{tier}
+     - 底部半透明条: 价格+购买按钮, position=absolute bottom=0
+     - 保留: 品阶花边框(RarityStyle)、购买冲击波、LootBeam流光、淡出队列
+
+【涉及文件】
+  - scripts/screens/ShopScreen.lua (新增CreateSkillShopCard函数+技艺区布局改造)
+  - scripts/widgets/TuningModal.lua (新建, ~450行)
+  - scripts/core/UIMaterialConfig.lua (6个新configKey)
+  - scripts/widgets/MaterialEditOverlay.lua (SCREEN_KEYS.Shop扩展)
+
+【遗留问题】
+  - Step 8A~8D: 统一SkillCard组件+关键词标签UI系统
+  - Step 4C/4D: 十二律盘入场动画
+
+
+迭代 #048 | 2026-04-02 | v1.25.24 → v1.25.25
+--------------------------------------------------------------------------------
+【标签】#十二律UI #关键词系统 #入场动画 #文档同步
+【摘要】十二律UI层 Step 8A~8D + Step 4C/4D + Step 9：关键词标签+统一SkillCard+十二律盘入场动画+文档同步
+
+【详细内容】
+  1. 统一SkillCardWidget (Step 8A, v1.25.24):
+     - SkillCardWidget.lua (~712行): 4种模式(shop/reward/codex/tooltip)
+     - DMPanel背景+品阶花边+图标+名称+描述+关键词彩色标签
+     - 关键词配色: 基调(金#FFD700) 叠奏(蓝#4FC3F7) 钉选(橙#FF9800) 调音(紫#CE93D8) 永恒(青#80CBC4)
+     - 各模式尺寸自适应: shop(150x260) reward(210x335) codex(180x280) tooltip(内嵌)
+  2. 关键词释义弹窗 (Step 8B):
+     - KeywordTooltip.lua (~247行): 全局NanoVG组件
+     - 点击关键词标签→弹出黑底圆角面板显示释义
+     - RegisterGlobalComponent注册, 点击空白处关闭
+  3. SkillTooltip关键词渲染 (Step 8C):
+     - SkillTooltipWidget扩展: 描述文本中关键词彩色高亮
+     - parseKeywords()拆分描述→彩色/普通片段交替渲染
+     - 关键词可点击→触发KeywordTooltip释义弹窗
+     - 文件行数278→428行
+  4. 各界面接入统一SkillCard (Step 8D):
+     - ShopScreen: CreateSkillShopCard→SkillCardWidget.Create(mode="shop")
+     - RewardScreen: 技艺奖励卡→SkillCardWidget.Create(mode="reward")
+     - CodexScreen: 图鉴条目→SkillCardWidget.Create(mode="codex")
+     - BattleScreenV2: DrawActiveSkills时调用统一组件
+  5. 十二律盘入场动画组件 (Step 4C):
+     - TwelveToneDiskWidget.lua (~582行): 全局NanoVG组件
+     - 5阶段时间线: fade_in(0.3s)→spin(1.0s)→fly_in(0.8s)→hold(0.3s)→fade_out(0.3s)
+     - 双层旋转: 玩家盘(顺时针)+敌方盘(逆时针), 12等分扇区
+     - 技艺图标飞入: 从盘面边缘飞入对应扇区位置
+     - AI生成素材: 3套盘面风格(vinyl/ring/astrolabe)×3色各1张
+  6. 战斗流程集成 (Step 4D):
+     - BattleScreenV2: 倒计时结束→disk_animation阶段→前奏叙事→战斗
+     - enterPrepOrStart()提取复用原有前奏/开局逻辑
+     - 教程战斗跳过动画直接进入原流程
+  7. 文档同步 (Step 9A~9C):
+     - 记忆文档: 文件统计更新(113文件/55500行), 新控件索引
+     - 架构文档: v3.4十二律UI层新增控件章节
+     - 技艺设计文档: 十二律系统机制/抽取算法/关键词词条/调音/入场动画
+
+【创意决策】
+  - 关键词配色遵循"五行色"灵感: 金/蓝/橙/紫/青, 保持视觉区分度
+  - 十二律盘双层旋转方向相反, 增强对抗感
+  - 教程战斗跳过入场动画, 避免新手信息过载
+  - SkillCard统一4种模式而非4个独立组件, 减少重复代码
+
+【涉及文件】
+  - scripts/widgets/SkillCardWidget.lua (新建, 712行)
+  - scripts/widgets/KeywordTooltip.lua (新建, 247行)
+  - scripts/widgets/TwelveToneDiskWidget.lua (新建, 582行)
+  - scripts/widgets/SkillTooltipWidget.lua (278→428行, 关键词渲染)
+  - scripts/screens/ShopScreen.lua (738→1003行, 接入SkillCardWidget)
+  - scripts/screens/BattleScreenV2.lua (2351→2370行, 十二律盘集成)
+  - scripts/screens/RewardScreen.lua (接入SkillCardWidget)
+  - scripts/screens/CodexScreen.lua (接入SkillCardWidget)
+  - docs/节拍前夜记忆文档.txt (文件结构+版本更新)
+  - docs/记忆文档-架构与系统.txt (新控件章节)
+  - docs/游戏设计/技艺与乐器设计文档.txt (十二律系统章节)
+
+【遗留问题】
+  - 十二律盘素材目前使用AI生成占位图, 后续可能需要美术精修
+  - SkillCardWidget的tooltip模式尚未在所有场景测试完毕
+
+================================================================================
+#049 | 2026-04-03 | v3.4.1 | 十二律系统验收问题修复(7项)
+================================================================================
+
+【标签】#UI交互 #BUG修复 #技艺乐器
+
+【概要】
+  用户验收十二律系统后反馈9个问题, 本次修复其中7项。
+  问题8(图鉴卡牌陈列)待讨论。
+
+【变更内容】
+  1. 技艺词条颜色统一为橙色 {255,140,60}（原各词条不同色）
+  2. 词条整合到描述末尾文字, 移除独立标签pill形式
+  3. 修复乐录(EncyclopediaModal)技艺描述消失 — 补充关键词后缀
+  4. 十二律盘动画: 盘体放大+40%, 时序减速+48%, 角速度降低
+  5. 技艺图标飞出目标: 玩家底部居中排列, 敌方顶部排列
+  6. 商店技艺卡牌: maxWidth=660固定宽度居中, 不随分辨率偏移
+  7. 调音按钮: 从右上角移至右下角老板立绘附近, 改用btn_rect_frame素材
+
+【设计决策】
+  - 词条从标签改为描述后缀, 减少布局空间占用, 避免卡片溢出
+  - 调音按钮靠近老板立绘更符合"向老板请求调音"的叙事逻辑
+  - 卡牌固定maxWidth比百分比更稳定, 避免极端分辨率下错位
+
+【涉及文件】
+  - scripts/data/SkillData.lua (KeywordColors统一橙色)
+  - scripts/widgets/SkillCardWidget.lua (移除kwRow, 加keywordSuffix)
+  - scripts/widgets/EncyclopediaModal.lua (补充关键词后缀)
+  - scripts/widgets/TwelveToneDiskWidget.lua (尺寸/时序/飞出目标)
+  - scripts/screens/ShopScreen.lua (卡牌maxWidth+调音按钮位置+素材)
+
+【遗留问题】
+  - 问题8: 图鉴卡牌陈列方式待与用户讨论
+
+================================================================================
+#050 | 2026-04-04 | v3.4.2 | 十二律系统验收问题修复续(#8-12)
+================================================================================
+
+【标签】#UI交互 #BUG修复 #架构重构
+
+【概要】
+  续修#049的验收问题。深入分析7个问题根因后逐项修复。
+  Issue 5(卡牌描述)代码审查确认已在#049修复，待运行时二次验证。
+
+【变更内容】
+  Issue 1: 十二律底层逻辑未生效
+    - GameRun.lua: enableSkillSlotCap = true（原false导致12律上限机制空转）
+    - BattleLoadoutIcons.lua: BuildPlayerLoadoutPanel改用GetActiveSkills()
+
+  Issue 2: 轮盘位置每帧动态更新
+    - TwelveToneDiskWidget.lua: Show()接受getCenterFn回调
+    - TwelveToneDiskWidget.lua: Update()每帧重算centerX/centerY
+    - BattleScreenV2.lua: 传入getCenterFn读取playerPanelCenter
+
+  Issue 3: loadout panel初始隐藏，动画完成后显示
+    - BattleLoadoutIcons.lua: 两个panel初始visibility="hidden"
+    - BattleScreenV2.lua: 动画完成回调中SetStyle visibility="visible"
+    - 教程战斗跳过动画时直接设visible（兜底）
+    - 根因: BUG-47/模式54——DMPanel绕过父opacity，必须用visibility
+
+  Issue 4: restart/quit时清理十二律盘
+    - BattleScreenV2.lua: onRestart/onQuit中调用TwelveToneDiskWidget.Hide()
+    - 根因: 全局组件(RegisterGlobalComponent)不随屏幕切换销毁
+
+  Issue 5: 卡牌描述渲染链代码审查
+    - 完整审查: SkillData→GetSkills()→SkillCardWidget.Create→renderKeywordText
+    - 结论: 代码链正确, #049已修复"移除竖向布局wrapText", 待运行时验证
+
+  Issue 6: codex_card启用DMPanel纹理边框
+    - UIMaterialConfig.lua: 新增encyclopedia.skillCard configKey+defaults
+    - SkillCardWidget.lua: CONFIG_KEY_MAP添加codex_card映射
+    - SkillCardWidget.lua: codex_card preset useDMPanel=true
+
+  Issue 7: i18n shop.tune key缺失
+    - i18n/zh.json: 新增"shop.tune": "调音"
+    - ShopScreen.lua: 移除T()的错误default参数用法
+    - 根因: T(key,params)的params仅做模板插值，不是fallback
+
+【设计决策】
+  - visibility vs opacity: DMPanel用nvgGlobalAlpha重置alpha, 必须用visibility隐藏
+  - getCenterFn回调: 比存储固定坐标更健壮, 窗口resize/布局变化都能自适应
+  - T()不支持default: params只做{name}插值, 缺key时返回"[key]"
+
+【涉及文件】
+  - scripts/core/GameRun.lua (enableSkillSlotCap)
+  - scripts/battle/BattleLoadoutIcons.lua (GetActiveSkills + visibility)
+  - scripts/widgets/TwelveToneDiskWidget.lua (getCenterFn + 每帧更新)
+  - scripts/screens/BattleScreenV2.lua (visibility控制 + Hide()清理 + getCenterFn)
+  - scripts/widgets/SkillCardWidget.lua (codex_card DMPanel)
+  - scripts/core/UIMaterialConfig.lua (encyclopedia.skillCard)
+  - scripts/i18n/zh.json (shop.tune)
+  - scripts/screens/ShopScreen.lua (T()修正)
+
+【遗留问题】
+  - Issue 5 需运行时二次验证卡牌描述是否正常显示
+  - 问题8(图鉴卡牌陈列)已确认：素材已在本地目录，无需额外讨论
+
+── 迭代 #053 ── 2026-04-05 ── B1: 战斗按钮弹感对齐练习模式 ──
+【标签】#UI交互 #BUG修复
+【概述】将战斗界面跟拍按钮的弹跳动画与延迟校准/新手教学(PracticeMode)完全对齐。
+  纯动画/视觉参数修改，不涉及机制、时序、disabled状态等逻辑变更。
+【详细变更】
+  ▸ BattleScreenV2.lua (4处修改):
+    Change A — OnRhythmHit hit分支添加按钮弹跳:
+    - 命中节拍时原本只有shake/SFX/背景闪烁，无按钮弹跳
+    - 新增: rhythmBtn scale=0.85 + rhythmFrame scale=0.92 + borderColor高亮 + bounceTimer=0.12
+    - 与 PracticeMode.bounceRhythmBtn() 参数完全一致
+
+    Change B — OnRhythmHit cooldown分支对齐scale值:
+    - 按钮: 0.90→0.85 (非前奏阶段)
+    - 边框: 0.95→0.92 (非前奏阶段), 0.93→0.92 (前奏阶段)
+    - 消除前奏/非前奏的参数差异，统一为练习模式的标准值
+
+    Change C — UpdateRhythmButtonV2 添加bounceTimer保护:
+    - rhythmActive时，若bounceTimer>0则直接return
+    - 防止判定窗口的scale=1.06在同帧覆盖弹跳动画(0.85)
+    - 弹跳动画0.12秒后自然结束，恢复正常脉冲逻辑
+
+  ▸ BattleUIBuilder.lua (1处修改):
+    Change D — rhythmFrame overflow: "hidden"→"visible":
+    - 原hidden会裁切按钮缩小到0.85时的边缘区域
+    - PracticeMode显式设置overflow="visible"，此处对齐
+
+【根因分析】
+  战斗界面弹感弱于练习模式的4个原因:
+  P1: hit分支完全缺失按钮弹跳动画 (最关键)
+  P2: UpdateRhythmButtonV2每帧设scale=1.06会覆盖弹跳
+  P3: overflow:hidden裁切缩放动画的边缘
+  P4: cooldown分支scale值(0.90/0.95)弱于练习模式(0.85/0.92)
+
+【涉及文件】
+  - scripts/screens/BattleScreenV2.lua (修改: OnRhythmHit + UpdateRhythmButtonV2)
+  - scripts/battle/BattleUIBuilder.lua (修改: rhythmFrame overflow)
+
+================================================================================
+#051 | 2026-04-04 | v3.4.3 | 十二律验收修复续——空槽填充动画+卡牌描述+纹理边框+调音按钮
+================================================================================
+
+【标签】#UI交互 #BUG修复 #视觉美术
+
+【概要】
+  续修#050。本次重点实现 Issue 3（技艺栏空槽+轮盘填充动画），
+  同时修复 Issue 5(卡牌描述FSC注册)、Issue 6(乐录卡牌tier纹理)、
+  Issue 7(调音按钮尺寸/中文/布局)、Issue 1(DrawActiveSkills时序)。
+
+【变更内容】
+  Issue 1: DrawActiveSkills 时序问题
+    - SkillInstrumentEngine.lua: 移除 OnBattleStart 中的重复 DrawActiveSkills 调用
+    - 根因: GameRun.OnBattleStart 已调用 DrawActiveSkills，SIEngine 再次调用导致重复
+
+  Issue 3: 技艺栏空槽+轮盘填充动画（核心实现）
+    - BattleLoadoutIcons.lua:
+      · 新增 playerSkillIcons_ 模块级跟踪表
+      · _MakeLoadoutIcon 新增 emptySlot 参数: opacity=0 + 半透明背景 + 无boxShadow
+      · _MakeLoadoutIcon 返回 (wrapper, innerWidget) 双值，区分外框和内容
+      · _MakeLoadoutRow 接受 emptySlot/trackRefs，存储 innerWidget 到跟踪表
+      · 新增 RevealPlayerIcon(index): 单个图标渐显+恢复品阶样式
+      · 新增 RevealAllPlayerIcons(): 批量渐显（安全兜底）
+      · 新增 GetPlayerIconCount(): 返回跟踪表长度
+    - TwelveToneDiskWidget.lua:
+      · 新增 onIconArrived 回调机制（opts传入）
+      · 每个图标条目增加 playerIndex 字段
+      · Phase 4（分发飞出）+ Phase 5（残余飞行）触发回调
+    - BattleUIBuilder.lua:
+      · 代理挂载 RevealPlayerIcon/RevealAllPlayerIcons
+      · BuildPlayerLoadoutPanel 传入 emptySlot=not isTutorial
+    - BattleScreenV2.lua:
+      · 非教程: 玩家面板动画前可见（空槽），敌方隐藏
+      · onIconArrived 回调逐个 RevealPlayerIcon
+      · onComplete 中 RevealAllPlayerIcons 兜底 + 显示敌方面板
+      · 教程: 跳过动画，直接 RevealAllPlayerIcons
+
+  Issue 5: 卡牌描述文本不显示
+    - SkillCardWidget.lua: 确认 FSC 注册链正确，添加调试日志辅助验证
+
+  Issue 6: 乐录卡牌 tier-specific 纹理边框
+    - SkillCardWidget.lua: CONFIG_KEY_MAP 添加 codex_card 映射
+    - 启用 DMPanel 纹理背景，按品阶显示不同边框
+
+  Issue 7: 调音按钮增大/中文文本/布局
+    - ShopScreen.lua: 按钮尺寸增大、使用 T() 中文文本、布局位置调整
+
+【关键设计】
+  - wrapper vs innerWidget 分离: RarityStyle.wrapWithFrame 包裹后，opacity 控制必须
+    作用于内层 iconWidget 而非外层 wrapper，否则 RevealPlayerIcon 无法正确恢复透明度
+  - onIconArrived 回调: 轮盘 Phase 4 中每个玩家图标到达目标位置时触发，
+    实现"图标逐个飞入填充空槽"的视觉效果
+  - 安全兜底: onComplete 中 RevealAllPlayerIcons 确保动画异常时不会留下空槽
+
+【涉及文件】
+  - scripts/battle/SkillInstrumentEngine.lua (Issue 1: 移除重复调用)
+  - scripts/battle/BattleLoadoutIcons.lua (Issue 3: 空槽模式+跟踪表+渐显API)
+  - scripts/widgets/TwelveToneDiskWidget.lua (Issue 3: onIconArrived回调)
+  - scripts/battle/BattleUIBuilder.lua (Issue 3: 代理挂载+emptySlot传参)
+  - scripts/screens/BattleScreenV2.lua (Issue 3: 动画编排+回调绑定)
+  - scripts/widgets/SkillCardWidget.lua (Issue 5+6: FSC调试+codex_card纹理)
+  - scripts/screens/ShopScreen.lua (Issue 7: 调音按钮)
+
+【遗留问题】
+  - Issue 3 需运行时验证空槽→填充动画视觉效果
+  - Issue 5 调试日志确认描述正常后应移除
+  - 问题8(图鉴卡牌陈列)仍待讨论
+
+================================================================================
+#052 | 2026-04-05 | v3.4.4 | 十二律验收续——幽影重构+敌方对称+位置API+调音旦结构
+================================================================================
+
+【标签】#UI交互 #架构重构 #视觉美术
+
+【概要】
+  Issue 1 深度重构: 空槽从"内层透明+半透明底色"改为"wrapper 幽影"方案,
+  新增敌方对称动画+懒位置获取回调+敌方到达回调。
+  Issue 4 调音按钮从 200×60 横条改为"旦"结构(上圆下矩)。
+  Issue 2/3 已在上一会话修复(whiteSpace), 卡片高度已恢复(reward=335, shop=260)。
+
+【变更内容】
+  Issue 1 — 空槽填充动画重构 (4文件联动):
+
+  ▸ BattleLoadoutIcons.lua (核心数据结构重构):
+    - 新增 enemySkillIcons_ 模块级追踪表, 与 playerSkillIcons_ 对称
+    - ClearLoadoutIconRegistry() 同时清空两表
+    - _MakeLoadoutIcon: 移除空槽的半透明底色+boxShadow差异化,
+      改为 wrapper 整体 opacity=0.10 ("幽影"效果), icon 本身 opacity=1
+    - _MakeLoadoutIcon: 返回值从 (wrapper, innerWidget) 改为
+      (wrapper, { wrapper=Widget, item=table }) 追踪数据结构
+    - _MakeLoadoutRow: 新增 trackTarget 参数 ("player"|"enemy"),
+      按目标写入对应追踪列表
+    - BuildEnemyLoadoutPanel: 新增 emptySlot 参数, 敌方技艺同样支持空槽模式
+    - RevealPlayerIcon: 简化为 entry.wrapper:SetStyle({ opacity = 1 }),
+      无需查注册表恢复 boxShadow/backgroundColor
+    - 新增 GetEnemyIconCount() / RevealEnemyIcon() / RevealAllEnemyIcons()
+    - 新增 GetPlayerIconPosition(index) / GetEnemyIconPosition(index)
+      通过 GetAbsoluteLayout() 返回图标屏幕中心坐标
+
+  ▸ BattleUIBuilder.lua (代理层):
+    - 新增 6 个代理赋值: RevealEnemyIcon, RevealAllEnemyIcons,
+      GetPlayerIconPosition, GetEnemyIconPosition, GetPlayerIconCount, GetEnemyIconCount
+    - BuildEnemyLoadoutPanel 传入 emptySlot = not battle_.isTutorial
+
+  ▸ TwelveToneDiskWidget.lua (动画引擎):
+    - Show() 新增 opts: onEnemyIconArrived, getPlayerTargetFn, getEnemyTargetFn
+    - 飞出目标位置从创建时硬编码改为飞出启动时懒获取(通过回调),
+      保证 UI 布局完成后再读取坐标
+    - fallback 位置变量从 Show() 局部变量改为 state_.fallback* 字段,
+      解决 Show() 与 Update() 跨作用域问题
+    - 新增 enemyIndex 字段, 敌方图标也有独立索引
+    - Phase 4/5: 敌方图标与玩家对称处理 — 同样飞入目标位置、缩小到0.6、
+      到达后触发 onEnemyIconArrived 回调, 不再飞出屏幕消失
+
+  ▸ BattleScreenV2.lua (编排层):
+    - 动画前: 玩家和敌方面板都设为 visibility="visible"(显示幽影空槽)
+    - 传入 getPlayerTargetFn/getEnemyTargetFn 回调, 懒获取真实 UI 位置
+    - 传入 onEnemyIconArrived 回调, 敌方图标到达时逐个 Reveal
+    - onComplete: 同时 RevealAllPlayerIcons + RevealAllEnemyIcons 兜底
+
+  Issue 2/3 — 卡牌描述 (上一会话已修复, 本次确认):
+    - SkillCardWidget.lua: whiteSpace="normal" 移除 + 卡片高度恢复
+    - 本会话中诊断 print 已移除
+
+  Issue 4 — 调音按钮"旦"结构:
+    - ShopScreen.lua CreateTuneButton: 从 200×60 横条改为:
+      · 上方: 96×96 圆形(keynote 底图 + 48×48 调音图标居中叠加)
+      · 下方: 文字+价格水平矩形条(borderRadius=10, 深色半透明底)
+      · 外层: alignItems="center" 垂直居中对齐
+
+【关键设计决策】
+  - 幽影(wrapper opacity=0.10)优于内层透明:
+    RarityStyle.wrapWithFrame 创建 [iconWidget, frameOverlay(absolute)],
+    如果只透明 iconWidget, frameOverlay 仍然完全可见,
+    必须在 wrapper 层控制整体透明度
+  - 懒位置获取(回调)优于创建时获取:
+    Show() 调用时 UI 面板可能尚未完成布局(Yoga异步排版),
+    飞出启动时(Phase4)获取保证 GetAbsoluteLayout() 返回正确值
+  - state_ 存储 fallback 值:
+    TwelveToneDiskWidget 的 Show() 和 Update() 不在同一闭包作用域,
+    local 变量无法跨函数访问, 必须存入模块级 state_ 表
+
+【涉及文件】
+  - scripts/battle/BattleLoadoutIcons.lua (幽影数据结构+敌方对称+位置API)
+  - scripts/battle/BattleUIBuilder.lua (6个新代理+emptySlot传参)
+  - scripts/widgets/TwelveToneDiskWidget.lua (懒位置回调+敌方arrived+state_修复)
+  - scripts/screens/BattleScreenV2.lua (双面板可见+回调绑定+兜底Reveal)
+  - scripts/screens/ShopScreen.lua (调音按钮旦结构)
+  - scripts/widgets/SkillCardWidget.lua (诊断print移除)
+
+【遗留问题】
+  - Issue 1/4 需运行时验证视觉效果(幽影→填充动画, 旦结构布局)
+  - Issue 4 金碎消融动画/单次调音限制尚未实现(待用户确认优先级)
+  - 问题8(图鉴卡牌陈列)仍待讨论
+
+--------------------------------------------------------------------------------
+#052b | 2026-04-05 | 提问式验收——剩余修改落地 | v3.4.5
+--------------------------------------------------------------------------------
+#UI交互 #技艺乐器
+
+【概述】
+  延续 #052 提问式验收确认的 11 项修改，本次完成剩余 4 项：

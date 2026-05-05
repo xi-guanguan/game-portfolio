@@ -1,0 +1,245 @@
+# 方格屋 迭代日志
+
+## v0.9.56 (2026-04-04) — 手机端全流程视频播放修复：开门视频+序幕B1预加载swap
+
+### 变更概要
+- 标题页循环视频已在 v0.9.55 修复，但开门过渡视频和序幕B段第一个视频仍黑屏
+- 根因统一：手机端所有通过 widget 同步 `Load()`/`SetSrc()` 加载的视频都会黑屏，只有 `AsyncLoad` + Play/Pause 预热 + swap 进 widget 的方式才能正常播放
+- **开门视频修复**：标题视频swap就绪后立即后台 AsyncLoad 开门视频，用户点击"开始游戏"时swap进widget
+- **序幕B1修复**：方格玩法期间后台 AsyncLoad B1视频，`StartSegmentB()` 时swap进widget（同 A段模式）
+- 新增 `SetPreloadedFirstClip()` 在 B段的支持（复用 A段已有的外部预加载播放器接口）
+- 清理所有 DIAG 诊断日志代码（videoDiagTimer_、GridTransition DIAG prints）
+- 用户确认：手机端全流程视频播放正常 ✅
+
+### 分布式预加载架构（完整）
+| 视频 | 预加载时机 | 使用时机 |
+|------|-----------|---------|
+| title_loop | 免责声明期间 | 进入标题页 |
+| title_door | 标题视频swap后 | 点击开始游戏 |
+| prologue_a1 | 免责声明期间 | 进入序幕A段 |
+| prologue_b1 | 方格玩法期间 | 进入序幕B段 |
+| prologue_b2-b6 | 上一个clip播放时 | clip切换（已有） |
+
+### 改动文件
+- scripts/main.lua: 新增 preloadDoorPlayer_/preloadB1Player_ 二级预加载变量；HandleUpdate 驱动二级预加载轮询；BuildTitleUI 标题swap后启动开门预加载；TitleStartDoorTransition swap开门播放器；BuildPlayingUI 方格期间启动B1预加载；传递B1预加载播放器给PrologueVideo；SetState清理开门预加载；移除DIAG诊断代码
+- scripts/prologue_video.lua: StartSegmentB 支持外部预加载播放器swap（同A段模式）
+- scripts/grid_transition.lua: 移除DIAG诊断prints
+
+---
+
+## v0.9.55 (2026-04-03) — 手机端视频HTTPS直链：setBaseUrl绕过blob URL
+
+### 变更概要
+- v0.9.54 移除幻灯片强制后手机端视频仍黑屏——原因是 `GetVideoWidth/Height` 返回 0，widget Render() 跳过绘制
+- 新增 `PatchVideoSizeForMobile()` 全局辅助函数：monkey-patch VideoPlayer 的 GetVideoWidth/Height，fallback 到 textureWidth/textureHeight
+- 引擎新增 `VideoResolver.setBaseUrl()` API，手机端设置 CDN base URL 后 resolve() 返回 HTTPS 直链，彻底绕过 VFS/blob URL 路径
+- 修复标题循环视频：恢复免责声明期间预加载的 swap 路径（之前被 `and not isMobileWeb_` 条件阻断）
+- 序幕A段视频：免责声明预加载 + swap，手机端正常播放确认
+
+### 改动文件
+- scripts/main.lua: PatchVideoSizeForMobile()全局函数；CDN base URL配置；标题视频swap恢复；各预加载点调用Patch
+- scripts/prologue_video.lua: 各swap/widget创建点调用PatchVideoSizeForMobile
+
+---
+
+## v0.9.54 (2026-04-03) — 引擎更新支持手机视频：移除幻灯片强制，统一走视频模式
+
+### 变更概要
+- 引擎团队更新 video_bridge.js 支持手机端直接播放 HTTPS URL 视频
+- 移除 `isMobileWeb_` 对视频模式的阻断，手机端不再强制走幻灯片模式
+- 保留 `useSlideshow_` 作为 fallback（视频加载失败时仍可回退）
+- 统一桌面端和手机端走视频路径
+
+### 改动文件
+- scripts/main.lua: 移除 isMobileWeb_ 对视频模式的强制阻断
+
+---
+
+## v0.9.53 (2026-04-02) — 手机端视频测试（已回滚）
+
+### 变更概要
+- 尝试移除 `isMobileWeb_` 阻断让手机端走视频模式
+- 测试结果：引擎底层 video_bridge.js 仍强制走 blob URL，Android WebView 不支持 blob URL 视频
+- **已回滚**：恢复手机端幻灯片模式，此路不通（除非引擎层修复 blob URL 问题）
+- 结论：手机端视频播放是引擎层限制，非 Lua 层可解决
+
+## v0.9.35 (2026-03-31) — 视频CDN直连：探测式URL解析器，绕过blob URL解决手机端播放失败
+
+### 变更概要
+- 根因定位（跨3个会话深入分析）：WASM VideoPlayer 加载虚拟路径 → DWP下载 → blob URL → `<video>`，blob URL 在 Android WebView 中不稳定
+- v0.9.32-v0.9.34 的编码/格式/预加载优化有效但未解决根本问题
+- 解决方案：VideoPlayer 原生支持 HTTPS URL 直接加载，绕过 blob URL 整条链路
+- 新增 `video_url_resolver.lua`：运行时异步探测 CDN base URL（6个候选模式），用 VideoPlayer:AsyncLoad 验证可达性
+- 新增 `video_cdn_map.lua`：从 manifest 提取的 13 个视频虚拟路径 → CDN 文件名映射
+- 修改 main.lua：预加载 / 标题循环视频 / 开门过渡视频均通过 resolver 解析为 HTTPS URL
+- 修改 prologue_video.lua：序幕 A段5clips + B段6clips 的 widget创建 / 预加载 / 切换 / 结束回调全部通过 resolver
+- 探测失败时优雅回退到虚拟路径（桌面端正常，移动端走 v0.9.33 的 fallback 安全网）
+- 与 v0.9.32-v0.9.34 形成完整防线：格式优化(v0.9.34) + 非阻塞预加载(v0.9.33) + CDN直连(v0.9.35) + ADV fallback(v0.9.33)
+
+### 改动文件
+- scripts/video_url_resolver.lua: 新增，探测式 CDN base URL 发现 + 路径解析器（280行）
+- scripts/video_cdn_map.lua: 新增，13个视频文件的虚拟路径→CDN文件名映射
+- scripts/main.lua: 集成 VideoResolver，预加载/标题/开门视频使用 resolve()
+- scripts/prologue_video.lua: 集成 VideoResolver，所有视频加载点使用 resolve()
+
+### 待验证
+- 6个候选 CDN URL 模式哪个能命中——需要手机端实测日志确认
+- 如果全部失败，回退到虚拟路径（行为同 v0.9.34 之前）
+
+---
+
+## v0.9.34 (2026-03-31) — 视频文件格式优化：faststart + Main profile + 降码率，根治手机端播放失败
+
+### 变更概要
+- 根因定位：13个MP4文件全部 moov atom 在 mdat 之后（非 faststart），导致浏览器必须下载完整文件才能解码，手机端超时失败
+- 附加问题：H.264 High profile + B-frames 在部分手机浏览器硬解码器上兼容性差；码率 2.8-5.6 Mbps 过高
+- 修复方案：ffmpeg 重编码全部 13 个视频
+  - `-movflags +faststart`：moov 前置，支持渐进式加载
+  - `-profile:v main -bf 0`：Main profile 无 B-frames，最大化移动端兼容性
+  - `-b:v 1500k -maxrate 2000k`：降码率到 1.5Mbps（AI生成视频足够）
+- 效果：总大小 56MB → 24MB（57%压缩），所有文件 moov 前置验证通过
+- 与 v0.9.33 的非阻塞预加载形成互补：格式正确 → 预加载大概率成功 → 非阻塞仅作安全网
+
+### 改动文件
+- assets/video/*.mp4: 全部 13 个视频重编码（prologue_a1-a5, prologue_b1-b6, title_door, title_loop）
+
+---
+
+## v0.9.33 (2026-03-31) — 视频预加载改为非阻塞，适配视频不可用设备
+
+### 变更概要
+- v0.9.32 的预加载阻塞方案在手机端仍然卡住（回调和轮询都可能失效）
+- 核心理念转变：**不要让用户等一个注定失败的加载**
+- 免责声明不再阻塞用户：1.5s 最短展示后即可点击继续
+- 用户点击跳过时，未完成的预加载直接放弃 → videoWorks=false
+- 标题页/序幕自动走 fallback（静态图/ADV文字模式），零等待
+- 进度条改为纯信息展示，呼吸动画不依赖预加载状态
+
+### 改动文件
+- scripts/main.lua: DisclaimerToTitle 改用 1.5s 最短展示替代 preloadAllDone_ 阻塞；跳过时主动标记 videoWorks=false；UpdateDisclaimer 重构为非阻塞后台预加载；BuildDisclaimerUI 去除加载文案
+
+---
+
+## v0.9.32 (2026-03-30) — 免责声明期间预加载标题/序幕视频，解决手机端视频超时
+
+### 变更概要
+- 手机端 blob URL 视频加载过慢（>3s超时），每次都回退到静态图/ADV模式
+- 利用免责声明阅读时间，后台 AsyncLoad 预加载 title_loop.mp4 和 prologue_a1.mp4
+- 免责声明 UI 新增金色进度条，显示预加载进度（0%→50%→100%）
+- 预加载完成前阻止点击继续，15秒超时保底
+- BuildTitleUI 和 PrologueVideo.StartSegmentA 接入 player swap 模式，即时播放
+- 预加载失败时提前标记 xxxVideoWorks_=false，跳过后续 3 秒无效等待
+
+### 改动文件
+- scripts/main.lua: 新增 StartVideoPreload()/CheckPreloadComplete()；BuildDisclaimerUI 进度条；UpdateDisclaimer 驱动预加载+超时；DisclaimerToTitle 预加载守卫；BuildTitleUI swap 预加载播放器；BuildStoryUI 传递预加载播放器给 PrologueVideo
+- scripts/prologue_video.lua: 新增 SetPreloadedFirstClip() API；StartSegmentA 接入外部预加载播放器
+
+---
+
+## v0.9.31 (2026-03-30) — 修复四大问题：序幕BGM/终幕自由点击/盲打计时器/Hub布局
+
+### 变更概要
+- 问题1: 序幕BGM静音——SetState中序章进STORY/PLAYING时StopBGM()而非PlayBGM()；ADV模式最后一行打完+PrologueVideo暂停时播放"complete"提示音效
+- 问题2: 张金山终幕keyword改为自由点击（移除keyword的顺序限制），新增finaleResponseBox在方格下方显示剧情文字
+- 问题3: 盲打机制修复——点对/点错都重置blindPlayTimer_=5.0+BlindPlayShowAll()重新显示格子
+- 问题5: Hub visitorArea translateX 155→105左移50px；deskArea(自由练习)尺寸翻倍360×400
+
+### 改动文件
+- scripts/main.lua: SetState序章静音、UpdateTypewriter提示音效、HandleCellClick终幕条件、BuildPlayingUI终幕UI、ShowClickResponse优先终幕区域、盲打正确/错误分支计时器刷新、BlindPlayShowAll新函数、Hub布局调整
+- scripts/prologue_video.lua: pausedAtLastLine_时播放提示音效(两处)
+
+---
+
+## v0.9.30 (2026-03-30) — 修复四大手机端问题：特效偏移/自由练习触摸/UI错位/视频标志分离
+
+### 变更概要
+- 上一会话修复的手机端适配问题
+
+---
+
+## v0.9.23 (2026-03-29) — 视频预加载消除片段切换黑屏
+
+### 变更概要
+- prologue_video.lua 新增双播放器预加载系统
+- 使用 C++ VideoPlayer:AsyncLoad() 异步加载下一段视频
+- 当前片段播放时，后台预加载下一段；切换时直接 swap 播放器，零延迟
+- 如果预加载未完成，回退到同步加载（兜底）
+- Stop() 时正确清理预加载播放器资源
+
+### 技术细节
+- preloadPlayer_: 独立 C++ VideoPlayer 实例，专门做异步预加载
+- swapPreloadedPlayer(): 交换 widget.player_ 与预加载器，重置 NVG 纹理缓存
+- preloadNextClip(): 在每次切换后立即开始预加载下一段
+- Update() 中驱动预加载器的 Update() 让回调正常触发
+
+---
+
+## v0.9.22 (2026-03-29) — prologue_video v4 全自动推进 + 11段视频全部生成
+
+### 变更概要
+- prologue_video.lua 从 v3（A段点击推进）升级到 v4（全自动推进）
+- 两段都改为自动推进（计时驱动），仅 A段最后一行暂停等点击→3x3
+- 播放期间点击完全屏蔽，只有长按2s才能跳过
+- 视频时长精确匹配对话组时长（误差<1%）
+
+### A段 5段视频（总49.7s → 视频50s）
+- A-1: L1+L2 = 8s [教室+安静的脑子]
+- A-2: L3+L4 = 13s [焦灼铁锈味+感受他人情绪] (首帧衔接A-1)
+- A-3: L5+L6 = 13s [等教室散场+调色盘] (首帧衔接A-2)
+- A-4: L7+L8 = 12s [班主任发纸+舒尔特说明] (首帧衔接A-3)
+- A-5: L9   = 4s  [同桌催促, 最后暂停] (首帧衔接A-4)
+
+### B段 6段视频（总70.8s → 视频70s）
+- B-1: L1-L4  = 13s [盯格子, 安静了, 情绪灭了]
+- B-2: L5-L7  = 11s [剩数字, 放笔, 发生了什么]
+- B-3: L8-L10 = 12s [空行过渡, 考心理学硕士] (首帧衔接B-2)
+- B-4: L11-L13= 14s [发现更多, 毛线/灯, 方格碎] (首帧衔接B-3)
+- B-5: L14-L15= 12s [租房方格屋, 棋牌室] (首帧衔接B-4)
+- B-6: L16-L17= 8s  [三个月四个人, 房租到期] (首帧衔接B-5)
+
+### 注意
+- B-1→B-2 未能首帧衔接（B-1尾帧被检测为含真人）
+- 总计11段视频约50MB
+
+---
+
+## v0.9.17 (2026-03-29) — prologue_video.lua v3 重写
+
+### 变更概要
+- 完全重写 `prologue_video.lua`，从 v2（语音驱动）升级到 v3（时序同步）
+- 去掉语音系统，改用固定打字速度 0.16s/字
+- A段（storyBefore 9行）：点击推进模式，视频做氛围背景
+- B段（storyAfter 17行）：自动推进模式，视频精确同步对话时序
+- 长按2秒跳过：A段跳到最后一行等点击，B段直接跳到章节结尾
+- 视频片段带 startLine/endLine 映射，按对话进度自动切换
+
+### 视频规划
+- A段：4段 x 15s = 60s（点击模式，视频做背景，时长宽裕）
+- B段：6段（14+11+12+15+13+9 = 74s），精确匹配对话 70.8s
+- 总计 10 段视频，首尾帧衔接生成
+
+### 时序计算
+- A段总计 49.7s（点击推进，实际时间取决于玩家速度）
+- B段总计 70.8s（自动推进，固定时间）
+- 打字速度：0.16s/字，阅读停顿 0.6s，空行停顿 1.5s
+
+### 修复
+- 修复 main.lua L2684 的 `\uXXXX` Unicode 转义格式（改为 `\u{XXXX}`）
+
+---
+
+## v0.9.16 (2026-03-29) — 资源清理
+
+### 变更概要
+- 清理 19 个旧/临时视频文件（*_old.mp4, cgt-*.mp4）
+- 清理 30+ 孤立 .meta 文件
+- 总资源体积从 235MB 降至 132MB
+- 修复 PreloadResources 下载失败问题（文件不完整/损坏）
+
+---
+
+## v0.9.15 (2026-03-29) — HUB 布局调整
+
+### 变更概要
+- 自由练习移到左下角桌面
+- 接客按钮移到椅子右侧

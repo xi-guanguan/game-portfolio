@@ -1,0 +1,63 @@
+[
+  {
+    "fileName": "小怪1.ogg",
+    "bpm": 100,
+    "confidence": 0.9661787187695375,
+    "duration": 206.959979,
+    "wasAdjusted": false,
+    "isManuallyAdjusted": false
+  },
+  {
+    "fileName": "一层boss.ogg",
+    "bpm": 145,
+    "confidence": 0.9544962466433078,
+    "duration": 171.719979,
+    "wasAdjusted": false,
+    "isManuallyAdjusted": false
+  },
+  {
+    "fileName": "一层精英2.ogg",
+    "bpm": 144.8,
+    "confidence": 0.8574227051542272,
+    "duration": 218.079979,
+    "wasAdjusted": false,
+    "isManuallyAdjusted": false
+  },
+  {
+    "fileName": "一层小怪3.ogg",
+    "bpm": 109,
+    "confidence": 0.9551766881373557,
+    "duration": 176.439979,
+    "wasAdjusted": false,
+    "isManuallyAdjusted": false
+  },
+  {
+    "fileName": "小怪备用.ogg",
+    "bpm": 102,
+    "confidence": 0.9045,
+    "duration": 124.799979,
+    "wasAdjusted": false,
+    "isManuallyAdjusted": false
+  },
+  {
+    "fileName": "小怪备用.ogg (教学战专用)",
+    "bpm": 102,
+    "confidence": 0.9045,
+    "duration": 124.799979,
+    "wasAdjusted": false,
+    "isManuallyAdjusted": true,
+    "note": "教学战使用截断版 beatmap (BeatMaps/tutorial.json)，复用小怪备用.ogg 音频，但节拍数据只保留前奏4小节+10个可玩小节=14小节(~33s)，匹配教学战的短时长。音频本身不截断，战斗结束后自动停止播放。",
+    "beatMap": "BeatMaps/tutorial.json",
+    "introEnd": 9.96,
+    "introMeasures": 4,
+    "playableMeasures": 10,
+    "totalMeasures": 14
+  },  {
+    "fileName": "Elite Battle 2.ogg",
+    "bpm": 100,
+    "confidence": 0.9433439573706494,
+    "duration": 205.839979,
+    "wasAdjusted": false,
+    "isManuallyAdjusted": false
+  }
+]

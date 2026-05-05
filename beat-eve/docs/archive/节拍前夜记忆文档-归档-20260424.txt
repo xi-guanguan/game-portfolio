@@ -1,0 +1,951 @@
+================================================================================
+            节拍前夜 (Beat Eve) - 项目记忆文档
+================================================================================
+
+更新日期: 2026-04-08
+游戏版本: v3.5.0 (对应 scripts/core/Version.lua GAME_VERSION)
+
+⚠️ 本文件为主文档(第一~四章), 第五~十二章已拆分至子文档。
+   详见文末"子文档导航"章节。
+文档版本: v2.8.0
+使用方法: 新会话开头告诉 AI "读取 docs/节拍前夜记忆文档.txt"
+
+⚠️ 重要规则（AI 必须遵守）:
+   1. 所有文档必须保存到 docs/ 文件夹！
+      docs/ 是 TapTap Maker 中唯一可见的文档区域。
+   2. 每次工作结束后，主动更新对应文档！
+      - 项目概要/文件结构/核心规则/游戏流程 → 更新本文件 (主文档, ch1-4)
+      - 架构/节拍/控件/接口变动 → 更新 docs/记忆文档-架构与系统.txt (ch5-8)
+      - BUG/规范/历史/方法论变动 → 更新 docs/记忆文档-规范与历史.txt (ch9-12)
+      - 工作流方法变动 → 更新 docs/ai工作流.txt
+      - 素材资源变动 → 更新 docs/UI设计/游戏素材需求与制作规范.txt
+      - BUG修复 → 更新 docs/开发记录/BUG修复经验.txt
+      - 技艺/乐器变动 → 更新 docs/游戏设计/技艺与乐器设计文档.txt
+      - 地图系统变动 → 更新 docs/游戏设计/地图系统策划文档.txt
+      - 用户可见文本增改删 → 同步 docs/zh.json (i18n 字符串表)
+      - 资源文件增删 → 更新游戏内开发者资源管理器 (ResourceManager.lua)
+      - 涉及多个方面时，同时更新多个文档
+      - 不需要用户提醒，工作完成后 AI 应主动执行
+   3. 有功能变动时，必须更新游戏版本号！
+      - 游戏版本号定义在 scripts/core/Version.lua → GAME_VERSION (唯一修改处)
+      - 文档头部的"游戏版本"字段需同步更新
+      - 版本号规则: vMAJOR.MINOR.PATCH, 只升不降 (详见文末"版本管理规范")
+      - 纯文档/代码重构/无功能变动时，只更新文档版本，不改游戏版本
+   4. 更改技艺/乐器时，必须检查怪物侧（EnemySIEngine）是否有对应逻辑需要同步修改！
+      - 间接生效的除外（如玩家侧 CheckVariation 被 BattleLogic 调用，怪物侧有自己的内联逻辑）
+      - 修改后必须在对话中告知用户怪物侧的变动情况
+   5. 每次工作结束后，追加记录到 docs/开发记录/迭代日志.txt！
+      - 格式: 按模板填写, 必须带【标签】(详见迭代日志头部模板)
+      - 标签索引: #战斗机制 #技艺乐器 #数值平衡 #地图事件 #UI交互
+        #移动端适配 #BUG修复 #性能优化 #架构重构 #工具系统 #文档同步
+        #资源素材 #发布部署
+
+================================================================================
+                     一、项目概要
+================================================================================
+
+【游戏名称】节拍前夜 (Beat Eve)
+【类型】    Roguelike 节拍对战
+【平台】    UrhoX / TapTap Maker
+【技术栈】  Lua 5.4 + scaffold-2d (纯 UI, 无 Scene/Viewport)
+【UI系统】  urhox-libs/UI (Yoga Flexbox + NanoVG), designSize = 1080
+【UI视觉】  v4.0 画图机16层渲染管线 (详见 docs/UI设计/UI视觉设计方案.txt / docs/UI编辑技巧/)
+            核心: L0-L9原有+L10对角光扫+L11四角辉光+L12暗角+L13扫描线+L14边缘柔化+L15对角渐变
+            14个TECHNIQUES技法, 28个PRESETS, 55+ SMART_PRESETS, 6个COLOR_PALETTES
+【画面方向】横屏 (landscape)
+【项目ID】  p_fbyd
+【TapTap】  app_id=819105, developer_id=381734
+
+【核心玩法一句话】
+  回合制博弈 + 节奏跟拍 的 Roguelike。每回合先跟4拍节拍,成功后选择
+  音/奏/鸣/静四个技能,根据敌方已亮出的意图进行策略博弈。
+  通过18层程序化生成地图(战斗/商店/休息/事件/精英/Boss),
+  收集32种技艺+26种乐器,对抗8种敌人,击败最终Boss赢得校园歌唱赛冠军。
+
+【多人模式】disabled (单机)
+
+================================================================================
+                   二、文件结构与模块索引
+================================================================================
+
+  scripts/                               # 所有游戏代码 (约55500行, 113文件)
+  ├── main.lua                   (251)   # 入口: UI.Init(9字体族+Twemoji预热), 10屏幕注册, Settings+DataOverride加载, ScreenTransition.Init, wall-clock dt修正(iOS半速修复)
+  │
+  ├── core/                              # 核心框架 (19个)
+  │   ├── ScreenManager.lua      (211)   # 屏幕切换状态机 (转场动画+延迟切换+WillHide+DataOverride.Update)
+  │   ├── ScreenTransition.lua   (570)   # 屏幕转场动画系统 (淡入淡出/滑动等转场效果)
+  │   ├── GameRun.lua            (852)   # 单局运行时 (HP/金币/技艺/乐器/蓄力/快照/十二律抽取)
+  │   ├── EventBus.lua            (43)   # 简易事件总线 (On/Emit/Off/Clear)
+  │   ├── AudioManager.lua       (656)   # 音频管理 (BGM循环/SFX/暂停恢复/ApplyOverrides/BGM池/GetBattleBGM)
+  │   ├── CareerManager.lua      (200)   # 跨局生涯统计 (胜率/最佳层数/历史)
+  │   ├── SaveManager.lua        (417)   # 中途存档 (序列化GameRun→clientScore)
+  │   ├── SaveMigration.lua       (42)   # 存档迁移 (版本升级时数据格式转换)
+  │   ├── SeedManager.lua        (186)   # 5流种子RNG (map/enemy/battle/loot/event)
+  │   ├── CodexUnlock.lua        (144)   # 图鉴解锁追踪 (技艺+乐器)
+  │   ├── Settings.lua           (445)   # 跨局设置 (UI缩放/音量/平台检测/教程标记/左右手交换/按钮缩放/键位绑定/ModalSize手机端降级)
+  │   ├── GM.lua                  (42)   # 开发者权限 (GM ID检查)
+  │   ├── DataOverride.lua       (932)   # GM数据覆盖引擎 (Apply/Set/Reset/Bake/ClearCloud/Summary/shopPrices)
+  │   ├── GameTheme.lua          (557)   # 全局主题色字典 (§2全局色+§3 SCREEN_OVERRIDES 18屏幕, screenColors()/withAlpha()/tint())
+  │   ├── DrawingMachine.lua    (1370)   # 画图机核心 (v4.0: 16层渲染管线 L0-L15, 新增L10对角光扫/L11四角辉光/L12暗角/L13扫描线/L14边缘柔化/L15对角渐变)
+  │   ├── DrawingMachineData.lua (2410)  # 画图机数据表 (v4.0: DEFAULT_PARAMS/PRESETS 28/SMART_PRESETS 55+/TEXTURE_LIB 11/TECHNIQUES 14/styled+recolor API)
+  │   ├── UIMaterialConfig.lua   (966)   # UI材质/纹理配置系统 (NanoVG纹理渲染方案的材质参数管理)
+  │   ├── UserSchemeManager.lua  (285)   # 用户配色方案管理 (自定义主题色方案)
+  │   └── Version.lua             (81)   # 版本管理 (版本号/构建号/迁移触发)
+  │
+  ├── battle/                            # 战斗系统 (16个)
+  │   ├── BattleLogic.lua        (468)   # 博弈结算 (蓄力/伤害/克制矩阵/ghost_style交互)
+  │   ├── EnemyAI.lua            (101)   # 敌方AI决策 (加权随机/tier策略)
+  │   ├── RhythmEngineV2.lua     (861)   # V2节拍系统 (BGM驱动/JSON节拍图/固定判定窗口/GetCurrentSegment)
+  │   ├── BattleUIBuilder.lua   (1114)   # UI树构建+颜色常量+技能按钮+左右手布局交换+缩放 (装备图标已拆出)
+  │   ├── BattleLoadoutIcons.lua (334)   # 装备图标工厂 (技艺/乐器图标框+Tooltip交互, 从BattleUIBuilder拆出)
+  │   ├── BattlePauseModal.lua   (239)   # 暂停弹窗 (复用PauseMenu共享面板/暂避锋芒/弃赛)
+  │   ├── BattleUIUpdater.lua    (797)   # UI运行时更新(HP/蓄力/意图/按钮)
+  │   ├── BattleResolver.lua     (970)   # 战斗结算(双方/仅敌方/胜负/结果)
+  │   ├── BattleEffects.lua      (370)   # 视觉反馈(震屏/闪烁/浮动文字)
+  │   ├── SkillInstrumentEngine.lua(871) # 玩家技艺+乐器效果引擎(主模块, 节奏/伤防已拆出子模块, hasSkill/skillStack→ActiveSkill重定向)
+  │   ├── RhythmModifiers.lua    (121)   # 节拍判定窗口计算 (BPM/HitWindow/PerfectRatio, 从SIEngine拆出)
+  │   ├── DamageDefenseCalc.lua  (303)   # 伤害/防御钩子计算 (ModifyPlayerDamage/Defend, 从SIEngine拆出)
+  │   ├── EnemySIEngine.lua      (865)   # 敌方技艺+乐器效果引擎(镜像架构,v2.7全面同步)
+  │   ├── SIPreviewCalculator.lua(567)   # 只读伤害/防御预览(UI tooltip用, 含反剧透)
+  │   ├── EnemyLoadoutGenerator.lua(483) # 敌方技艺/乐器程序化生成(v2.7重构ApplyEffects)
+  │   └── TutorialController.lua (803)   # 教学战斗状态机 (6步教学/语音气泡/自动校正/inputBlocked防护/encourage全局missTotal≥5触发/V12容错教学)
+  │
+  ├── data/                              # 数据配置 (10个)
+  │   ├── EnemyData.lua          (275)   # 敌人配置 (8种, 含防御参数, Get+GetRaw)
+  │   ├── MapData.lua            (228)   # 地图配置 (18层/倒计日/掉落概率表, GetBaseWeights)
+  │   ├── MapGenerator.lua       (554)   # 程序化地图生成 (网络图+BFS验证)
+  │   ├── PortraitData.lua        (59)   # 角色立绘路径管理
+  │   ├── SkillData.lua          (461)   # 32种技艺定义 (3tier/可叠加/基调标记/关键词字典, Get+GetRaw)
+  │   ├── InstrumentData.lua     (323)   # 26种乐器定义 (5tier/唯一, Get+GetRaw)
+  │   ├── ExecutionData.lua       (20)   # 处刑机制数据定义
+  │   ├── IntroNarrativeData.lua  (55)   # 战斗开场叙事文本 (按敌人类型)
+  │   ├── TutorialDialogues.lua  (104)   # 教学对话数据 (6步教学台词+1-3关渐进式提示GUIDE_STAGES)
+  │   └── baked_overrides.lua     (40)   # 项目级覆盖默认值 (由AI从截图同步, 见5.7)
+  │
+  ├── screens/                           # 屏幕页面 (13个)
+  │   ├── LoadingScreen.lua     (1050)   # DWP加载屏 (UI Widget+NanoVG渲染, 主动下载~240资源, 美化v2)
+  │   ├── TitleScreen.lua       (1370)   # 标题/主菜单 (存档续战/生涯/Debug按钮, 弹窗已拆出)
+  │   ├── TitleScreenModals.lua  (229)   # 标题弹窗工厂 (规则弹窗/设置弹窗, 从TitleScreen拆出)
+  │   ├── MapScreen.lua         (1288)   # 网络地图 (18层/滚动/图鉴入口, ClickExpansion已拆出)
+  │   ├── BattleScreenV2.lua    (2370)   # V2战斗主控 (BGM驱动/BGM池选曲/V3音波对撞律动条/键盘绑定/教学战斗/1-3关渐进式提示/重启时DrawActiveSkills/十二律盘入场动画)
+  │   ├── ShopScreen.lua        (1003)   # 商店 (技艺卡牌化展示+调音按钮+乐器/分tier定价)
+  │   ├── RestScreen.lua         (595)   # 录音房休息 (maxHP+12回血/入门技艺+基本功二选一)
+  │   ├── RewardScreen.lua      (1070)   # 战后奖励 (金币+3选1技艺+乐器自动装备)
+  │   ├── EventScreen.lua        (723)   # 随机事件 (8种/2-3选项/背景图/覆盖Hook, 事件表已拆出)
+  │   ├── EventScreenEvents.lua  (617)   # 事件定义表 (从EventScreen拆出的纯数据)
+  │   ├── TutorialEventScreen.lua(669)   # 教学事件屏幕 (新手引导流程/叙事对话, 已替代TutorialModal)
+  │   ├── CodexScreen.lua        (535)   # 图鉴浏览 (技艺+乐器/解锁状态)
+  │   └── ResourceManager.lua    (510)   # GM专用资源浏览器
+  │
+  ├── widgets/                           # 自定义NanoVG控件 (33个 + debug_tabs/11个)
+  │   ├── DebugPanel.lua         (531)   # GM数据编辑面板 (9tab入口/Tab委托, 逻辑已拆至debug_tabs/)
+  │   ├── debug_tabs/                    # DebugPanel各Tab独立模块 (11个, 共2716行)
+  │   │   ├── _Shared.lua        (244)   # 共享工具 (SliderRow/ToggleRow/ResetBtn/Toast)
+  │   │   ├── AudioTab.lua       (172)   # 音频Tab
+  │   │   ├── LogTab.lua          (79)   # 日志Tab
+  │   │   ├── SkillsTab.lua       (93)   # 技艺Tab
+  │   │   ├── InstrumentsTab.lua  (93)   # 乐器Tab
+  │   │   ├── EnemiesTab.lua     (116)   # 敌人Tab
+  │   │   ├── MapTab.lua         (124)   # 地图Tab
+  │   │   ├── ShopTab.lua         (90)   # 商店Tab
+  │   │   ├── EventsTab.lua      (158)   # 事件Tab
+  │   │   ├── UILayoutTab.lua    (189)   # UI布局Tab
+  │   │   └── UIStyleLabTab.lua (1358)   # UI样式实验室Tab (材质/配色方案实验)
+  │   ├── UIEditOverlay.lua     (1016)   # UI可视化拖拽编辑 (ELEMENTS注册/GetProp/ScopedId/per-entity)
+  │   ├── MaterialEditOverlay.lua(1192)  # 材质编辑覆盖层 (NanoVG纹理材质参数可视化调节)
+  │   ├── RhythmTrackV2.lua      (775)   # V2无限滚动律动条 (已弃用, 战斗已切换至V3)
+  │   ├── RhythmTrackV3.lua      (941)   # V3双向音波对撞律动条 (判定线居中/左右对称, 当前战斗使用)
+  │   ├── DevTestModal.lua       (569)   # Dev测试入口弹窗 (快速战斗/十二律开关+槽位数滑块)
+  │   ├── ParticleWidget.lua     (576)   # 通用粒子 (多类型: 攻击/防御/蓄力等)
+  │   ├── MapGraphWidget.lua     (663)   # 网络地图NanoVG渲染 (Bezier边/节点)
+  │   ├── StageBackgroundWidget.lua(382) # 舞台背景 (渐变/聚光灯/粒子)
+  │   ├── PauseMenu.lua         (1048)   # 通用暂停菜单 (音量/缩放/存档退出/左右手交换/按钮缩放/键位绑定/导出4个共享面板工厂函数)
+  │   ├── SkillTooltipWidget.lua (428)   # 全局技能tooltip (NanoVG覆盖层, 关键词彩色渲染+点击释义)
+  │   ├── TitleBackgroundWidget.lua(220) # 标题背景动画 (音符粒子/光环/星星/音乐装饰)
+  │   ├── FloatingTextWidget.lua (109)   # 浮动伤害/治疗数字
+  │   ├── EncyclopediaModal.lua  (298)   # 战斗中图鉴弹窗 (当前技艺/乐器)
+  │   ├── DMPanel.lua            (275)   # 画图机参数面板 (DrawingMachine的UI控制面板)
+  │   ├── UITextureTestModal.lua (943)   # UI纹理测试弹窗 (NanoVG纹理渲染效果预览/调试)
+  │   ├── BattleTextFX.lua       (718)   # 战斗文字特效 (攻击/防御/蓄力等文字动画)
+  │   ├── BattleStatusBar.lua    (150)   # 战斗状态栏 (HP/蓄力/状态效果显示)
+  │   ├── BattleSideAnnounce.lua (179)   # 战斗侧边公告 (回合开始/技能触发等横幅通知)
+  │   ├── SpeechBubble.lua       (251)   # 语音气泡组件 (教学战斗中NPC对话气泡, 支持autoDismiss模式)
+  │   ├── DialogueModal.lua      (372)   # 视觉小说风格对话框 (立绘+打字机效果)
+  │   ├── BattleLogWidget.lua    (285)   # 战斗日志推送控件 (回合结算信息流)
+  │   ├── NavigationOverlay.lua  (255)   # 地图导航图例弹窗
+  │   ├── CareerModal.lua        (312)   # 生涯统计弹窗 (胜率/历史记录)
+  │   ├── ClickExpansionWidget.lua(167)  # 节点点击扩散霓虹效果 (NanoVG控件, 从MapScreen拆出)
+  │   ├── PerfMonitor.lua        (378)   # 性能监控HUD (FPS/内存/绘制调用)
+  │   ├── FancySlider.lua        (236)   # 增强滑块控件 (DrawingMachine风格)
+  │   ├── ArrowIcon.lua           (87)   # 箭头图标控件
+  │   ├── SkillCardWidget.lua    (712)   # 统一技艺卡牌 (多场景模式: shop/reward/codex/tooltip, 关键词彩色渲染)
+  │   ├── KeywordTooltip.lua     (247)   # 关键词二级释义浮窗 (基调/叠奏/钉选/调音/永恒 释义弹窗)
+  │   ├── TuningModal.lua        (554)   # 调音弹窗 (当前技艺列表+移除选择+阶梯定价)
+  │   └── TwelveToneDiskWidget.lua(582)  # 十二律盘入场动画 (双层旋转+5阶段时间轴+图标飞入嵌合)
+  │
+  ├── ui/                                # UI视觉增强模块 (5个)
+  │   ├── ButtonGlow.lua          (57)   # 按钮"灯光打亮"入场脉冲 (I-2, Animate keyframes)
+  │   ├── LootBeam.lua           (120)   # 流光吸收效果 (获取技艺/乐器时粒子飞向乐录按钮)
+  │   ├── ModalGlow.lua           (79)   # 弹窗"聚光灯亮起"入场效果 (I-3, Hook Open+边框闪烁)
+  │   ├── MusicNotationDecor.lua (533)   # 音乐记谱法装饰 (五线谱/音符/休止符等NanoVG装饰元素)
+  │   └── RarityStyle.lua        (275)   # 稀有度视觉分级 (I-1, tier→边框色/背景/标签)
+  │
+  ├── utils/                             # 工具 (1个)
+  │   └── LootUtils.lua          (268)   # 掉落生成 (概率表/去重/商店分配/ShopDefaults+GetShopParams)
+  │
+  ├── font_preview.lua             (372)  # 字体预览工具 (9字体族渲染对比, 不含在游戏代码统计中)
+  │
+  ├── tools/                              # 开发工具 (不含在游戏代码统计中)
+  │   └── BeatMapGenerator.lua           # 节拍图生成工具 (BPM+duration→JSON)
+  │
+  └── memory/                            # 记忆文档 (不含可执行代码)
+      └── game-memory.lua                # 本文件 (已弃用，实际文档在 docs/)
+
+  assets/                                # 资源文件
+  ├── BeatMaps/                          # 节拍图 (V2战斗系统, 10个)
+  │   ├── BOOM.json                      # BOOM曲 (BPM 109)
+  │   ├── LIFE.json                      # LIFE曲 (Neuro-sama)
+  │   ├── normal1.json                   # 小怪1 (BPM 100, offset=0.2)
+  │   ├── normal2.json                   # 小怪备用 (BPM 102, offset=0.55)
+  │   ├── normal3.json                   # 一层小怪3 (BPM 109, offset=0.2)
+  │   ├── elite1.json                    # 一层精英1 (BPM 100, offset=0.2)
+  │   ├── elite2.json                    # 一层精英2 (BPM 144.8, offset=0.2)
+  │   ├── boss1.json                     # 一层boss (BPM 145, offset=0.2)
+  │   ├── battle_8bit.json               # 旧8bit曲 (BPM 140)
+  │   └── tutorial.json                  # 教学战斗节拍图
+  ├── Music/                             # BGM - 场景音乐 (3首)
+  │   ├── battle_bgm.ogg                 # 战斗BGM (V1, 仍保留)
+  │   ├── map_bgm.ogg                    # 地图BGM
+  │   └── title_bgm.ogg                  # 标题BGM
+  ├── audio/                             # BGM池 (10首) + 根级SFX (35个) + sfx/ + voice/
+  │   ├── BOOM - Evil Neuro.ogg          # Neuro曲 (BPM 109) → BGM.BOOM
+  │   ├── LIFE - Neuro-sama.ogg          # Neuro曲 → BGM.LIFE
+  │   ├── Elite Battle 2.ogg             # 精英战斗2备选
+  │   ├── Elite Battle 2 (1).ogg         # 精英战斗2备选2
+  │   ├── 小怪1.ogg                      # 普通战斗1 (BPM 100) → NORMAL_1
+  │   ├── 小怪备用.ogg                    # 普通战斗2 (BPM 102) → NORMAL_2 [替代原小怪2]
+  │   ├── 一层小怪3.ogg                   # 普通战斗3 (BPM 109) → NORMAL_3
+  │   ├── 一层精英1.ogg                   # 精英战斗1 (BPM 100) → ELITE_1
+  │   ├── 一层boss.ogg                   # Boss战斗 (BPM 145) → BOSS_1
+  │   ├── 标题.ogg                       # 标题BGM (备选)
+  │   ├── (根级SFX 35个)                 # 与sfx/部分重复,含attack/charge/defend等
+  │   ├── sfx/                           # 音效 (36个)
+  │   │   ├── attack_big/attack_small/attack_small_v2.ogg  # 攻击
+  │   │   ├── charge_up/charge_break.ogg     # 蓄力
+  │   │   ├── defend_block/counter_hit/counter_reflect.ogg # 防御/反击
+  │   │   ├── damage_taken/heal_sound.ogg    # 受伤/治疗
+  │   │   ├── hit_drum_v2/miss.ogg           # 节拍命中/失败
+  │   │   ├── perfect_hit/perfect_judge.ogg  # 完美判定
+  │   │   ├── combo_complete.ogg             # 连击完成
+  │   │   ├── round_start/phase_transition.ogg # 回合/阶段
+  │   │   ├── enemy_intent/execution_hurt.ogg # 敌方意图/处刑
+  │   │   ├── skill_acquire/skill_trigger.ogg # 技艺获取/触发
+  │   │   ├── instrument_equip/legendary_shine.ogg # 乐器装备/传奇
+  │   │   ├── beat_hit_light/beat_perfect_light.ogg # 节拍轻击
+  │   │   ├── metronome_click/metronome_woodblock.ogg # 节拍器
+  │   │   ├── button_hover/scene_confirm/screen_whoosh.ogg # UI/场景
+  │   │   ├── piano_choice_confirm.ogg       # 钢琴选择确认
+  │   │   ├── countdown_ready/steady/go.ogg  # 倒计时
+  │   │   └── victory/defeat/node_unlock.ogg # 结果
+  │   └── voice/                         # 教师语音 (43个)
+  │       ├── teacher_v01~v32_*.ogg       # 32条教学语音片段
+  │       ├── teacher_batch1_v2_1~6.ogg   # 批次语音
+  │       └── teacher_all_*_merged.ogg    # 合并版语音 (5个版本)
+  ├── Sounds/                            # 旧版音效 (5个, 大部分已被audio/sfx/替代)
+  │   └── defeat/hit_drum/miss/node_unlock/ui_click.ogg
+  ├── Textures/                          # 背景+立绘meta+UI纹理
+  │   ├── map_background.jpg             # 地图背景 (已从.png迁移)
+  │   ├── title_background.jpg           # 标题背景 (已从.png迁移)
+  │   ├── *.meta                         # 立绘/logo的CDN meta文件
+  └── image/                             # 场景图+UI素材+NPC立绘 (40+张)
+      ├── yin/zou/ming/jing.png          # 技能图标 (4张)
+      ├── ready/steady/go.png            # 倒计时艺术字 (3张)
+      ├── 跟拍常态/成功/失败 手机/电脑.png  # 跟拍按钮图标 (6张)
+      ├── canye/tiantai/售货机/对抗.jpg   # 事件场景背景 (jpg格式)
+      ├── shop/oldshop/studio/senior.jpg  # 商店/事件场景背景
+      ├── 转学生事件/new one.jpg          # 事件场景背景
+      ├── map.jpg                        # 地图节点图标
+      ├── logo.png                       # 标题Logo
+      ├── 老板.png                       # 商店NPC立绘 (3.3MB)
+      ├── 白川泠事件立绘.png              # 主角事件立绘 (3.0MB)
+      ├── 转学生.png                     # 转学生NPC立绘 (907KB)
+      └── music-svgrepo-com.svg          # 音乐图标SVG
+
+  game_material/                         # 发布素材 (已上传TapTap)
+  ├── icon.png                           # 游戏图标 (801KB)
+  ├── promotional.png                    # 宣传图
+  └── SCREENSHOT_2026-02-16T15-15-24_0[1-3].png  # 3张截图
+
+  docs/                                  # 文档区 (用户可见, 唯一记忆源)
+  ├── 节拍前夜记忆文档.txt                 # 主文档: ch1-4 项目概要/文件/规则/流程 (v2.5.0)
+  ├── 记忆文档-架构与系统.txt              # 子文档: ch5-8 架构/节拍/控件/接口 (v1.0.0)
+  ├── 记忆文档-规范与历史.txt              # 子文档: ch9-12 问题/规范/历史/方法论 (v1.0.0)
+  ├── ai工作流.txt                        # AI协作方法论记忆 (v1.4)
+  ├── roadmap.md                          # 项目路线图
+  ├── zh.json                             # i18n 中文字符串表 (234 key, symlink)
+  ├── dev-diary/                          # 开发日记
+  │   ├── session-meta.json               # 会话进度追踪
+  │   └── 2026-03-*.md                    # 每日开发日记
+  ├── 游戏设计/                            # 已实现的游戏设计文档
+  │   ├── 地图系统策划文档.txt             # 18层竖向网状地图完整设计 (v4.4)
+  │   ├── 技艺与乐器设计文档.txt           # 32技艺+26乐器完整设计 (v2.8)
+  │   ├── 怪物间接生效清单.txt             # 怪物侧间接生效机制清单 (v2.2)
+  │   ├── 提示词文档.txt                  # AI生图/生BGM提示词库 (角色+BGM)
+  │   ├── 数值总览.md                     # 全局数值速查 (技艺/乐器/敌人/经济)
+  │   ├── 资源清单.txt                    # 项目所有图片/音频资源索引 (v2.5)
+  │   └── 律动条V3图形参数.txt             # 律动条 V3 图形参数
+  ├── 游戏规划/                            # 未来想实现的设计
+  │   ├── 十二律系统设计方案.txt           # 十二律（技艺槽上限）设计（待实施）
+  │   ├── 教学改造方案-草稿.md             # 新手教学改造方案（草稿）
+  │   └── 灵感集.txt                      # 游戏设计灵感与创意记录 (v1.1)
+  ├── 游戏参考/                            # 外部游戏/书籍学习笔记
+  │   ├── 杀戮尖塔关卡设计.txt             # 杀戮尖塔地图设计精华
+  │   └── 游戏设计的100个原理...txt        # 学习参考笔记
+  ├── 攻略/                                # 开发攻略
+  │   ├── 攻略-ScrollView滚不下去的终极解法.txt
+  │   ├── 攻略-拒绝雷霆按钮的UI编辑器.txt
+  │   └── 攻略-杀戮尖塔式地图怎么做.txt
+  ├── 开发记录/                            # 开发记录与版本公告
+  │   ├── 迭代日志.txt                    # v3.1.0时代变更记录 (标签索引式)
+  │   ├── BUG修复经验.txt                 # BUG根因/修复/教训经验库 (v2.2)
+  │   ├── 省积分技巧.txt                  # AI 协作省积分技巧
+  │   ├── i18n国际化说明.txt              # i18n 国际化技术说明
+  │   ├── taptap制造操作指南.md            # TapTap Maker平台操作指南
+  │   ├── v3.0更新公告.txt                # v3.0版本更新公告
+  │   └── v3.1更新公告.txt                # v3.1版本更新公告
+  ├── UI编辑技巧/                          # DrawingMachine 技法与配色
+  ├── UI设计/                              # UI 素材设计与规范
+  ├── 动画技巧/                            # 动画研究与缓动技巧
+  ├── 数据文件/                            # BGM/BPM 数据 JSON
+  ├── 塔罗牌迁移方案/                      # 塔罗牌项目迁移方案
+  └── skills/roadmap-sync/                # 路线图同步 skill
+
+================================================================================
+                  三、核心规则与数值体系
+================================================================================
+
+【3.1 蓄力系统 (Charge)】
+
+  玩家蓄力上限: 3 层 (PLAYER_CHARGE_CAP = 3, 可被乐器修改)
+  普通怪上限:   2 层 (chargeCap = 2)
+  精英上限:     3 层 (chargeCap = 3)
+  Boss上限:     4 层 (chargeCap = 4, school_champion)
+
+  蓄力消耗:
+    奏(attackSmall): 消耗 1 层
+    鸣(attackBig):   消耗 2 层 (传奇flying_v改为1层)
+  
+
+【3.2 伤害公式】
+
+  伤害 = baseDamage + bonusPerCharge * 当前蓄力层数 (消耗前)
+  → 再经过 SkillInstrumentEngine 修正 (技艺/乐器加成)
+  → 再经过 EnemySIEngine 修正 (敌方技艺/乐器减免)
+
+  玩家基础伤害:
+    奏: base=7,  bonus=2
+    鸣: base=18, bonus=4
+
+  敌方伤害 (从 EnemyData 配置, 各敌人不同)
+
+【3.3 博弈克制矩阵】
+
+  玩家\敌方  |  音(蓄力)    |  奏/鸣(攻击) |  静(防御)
+  ----------|-------------|-------------|----------
+  音(蓄力)   | 双方蓄力+1   | 蓄力+1,受伤  | 蓄力+1
+  奏/鸣(攻击)| 命中,敌蓄+1  | 互相命中     | 被防御(护盾)
+  静(防御)   | 护盾,无交互  | 格挡攻击     | 双方无事
+
+  核心规则:
+  - 攻击不打断蓄力: 蓄力中被攻击, 仍正常+1蓄力(只受伤害)
+  - 断音器(mute_device): 唯一可打断蓄力的手段
+    持有者攻击蓄力中的对手时, 对手本次蓄力不获得+1(但不倒扣已有层数)
+  - 破音穿透: 乐器"distortion"有概率无视防御直接命中
+    (但幽灵风格ghost_style的防御无法被破音穿透)
+  - 护盾机制: 静生成护盾(基础9/连续17), 先于伤害生效, 吸收后剩余穿透
+
+【3.4 敌方AI策略】
+
+  基础权重 (EnemyData.aiWeights, 各敌人独立配置):
+    music_teacher:   charge=0/atk=50/big=0/def=50 (不蓄力,纯教学)
+    music_lover:     charge=80/atk=10/big=0/def=10 (高蓄力倾向)
+    普通怪(其余):     charge=70/atk=15/big=0/def=15, 不会使用鸣
+    transfer_student: charge=35/atk=35/big=0/def=30 (弱化精英)
+    elite_band:      charge=30/atk=40/big=0/def=30
+    school_champion: charge=30/atk=40/big=0/def=30 (Boss)
+
+  动态调整规则 (EnemyAI.Decide):
+    - 0蓄力: 强制charge=80, defend=max(原值,20), 攻击权重归零
+      (幽灵风格敌方: 0蓄力defend也归零, charge=100)
+    - 蓄力已满(>=cap): charge=0, 使用aiWeightsChargeFull(如有)
+      music_lover满蓄力: atk=70/def=30
+      music_teacher满蓄力: atk=50/def=50
+    - 有蓄力(>=1): attackSmall额外+10
+    - 精英/Boss蓄力够鸣(>=2或Flying V>=1): attackBig=25
+      蓄力满且无aiWeightsChargeFull: attackBig=40, attackSmall+10
+
+【3.5 敌人配置速查】
+
+  ID               | 名称         | Tier     | HP  | 蓄力上限 | 可鸣
+  -----------------|-------------|----------|-----|---------|-----
+  music_teacher    | 音乐老师     | tutorial |  37 |    1    |  否 (教学战斗)
+  music_lover      | 音乐爱好者   | normal   |  45 |    2    |  否 (tier-0入门怪, 层1-3)
+  amateur_singer   | 社团新人     | normal   | 108 |    2    |  否
+  street_musician  | 社团乐手     | normal   | 132 |    2    |  否
+  band_member      | 校园歌手     | normal   | 144 |    2    |  否
+  transfer_student | 神秘转学生   | elite    | 168 |    3    |  是 (事件战斗)
+  elite_band       | 乐队主力     | elite    | 216 |    3    |  是
+  school_champion  | 校园最强歌姬 | boss     | 400 |    4    |  是
+
+【3.6 技艺系统 (32种, 3个tier)】
+
+  Beginner (13种): quick_beat, forte, accent, groove, piano_touch,
+    echo, fermata, encore, offbeat, adagio, beat_chain, buildup, vitality
+  Advanced (13种): prelude, syncopation, chord, crescendo, staccato,
+    harmonics, variation, overdrive, finale, rest, warspirit,
+    afterglow, distortion
+  Expert (6种): improvise, tremolo, counterpoint, resonance,
+    deathknell, ghost_style
+    ⚠️ ghost_style: 幽灵风格, 消耗1层蓄力获得本回合无敌
+    ⚠️ distortion: 代码tier=advanced(非expert), 50%破防+静护盾-4
+
+  可叠加技艺: forte(max5), quick_beat(max3), accent(max4),
+    piano_touch(max3), encore(max3), beat_chain(max3), prelude(max2)
+
+【3.7 乐器系统 (26种, 5个tier)】
+
+  Starter (1): electric_guitar "老师送的电吉他" (初始乐器, 跟拍容错+1, 允许2次miss仍可行动)
+  Common (7): practice_pad, acoustic_guitar, triangle, tambourine,
+    recorder, tuned_bass, guitar_pick
+  Tuned (7): harmonica, metronome, effects_pedal, synth_keyboard,
+    snare_drum, cello, electronic_drums
+  Custom (7): custom_guitar, custom_drums, custom_mic, accordion,
+    french_horn, pipe_organ, mute_device
+  Legendary (4): legendary_flying_v, double_neck, baton, piano
+
+  乐器特殊机制:
+  - piano: 双行动系统 (交替节奏, 一回合两次出招)
+  - baton: 永久显示敌方意图, 但判定窗口-20%
+  - legendary_flying_v: 鸣只消耗1层蓄力
+  - custom_drums: COMBO每达到20→永久+1基本功攻击(fundamentals系统)
+  - custom_guitar: 任何HP降低→电音标记+1层(可叠加)→攻击时全部消耗,每层+12(scarDmg)
+  - effects_pedal: 50%禁用敌方攻击(奏和鸣强制变为蓄力/防御)
+  - accordion: 3回合不受伤→回复28HP+自动护盾+6(和声层机制)
+  - double_neck: 蓄力未满时双倍行动, 敌方伤害×1.5(enemyDmgMultiplier)
+  - synth_keyboard: 互蓄时44%概率偷取敌方1层蓄力(stealChance=0.44)
+  - mute_device: 攻击蓄力中敌方时打断其蓄力(不扣已有层数)
+
+================================================================================
+                   四、游戏流程
+================================================================================
+
+  加载画面 (LoadingScreen) — DWP 边玩边下
+    ├── 启动时首屏, 负责下载全部~240个媒体资源(174MB)
+    ├── TapTap 首包仅含脚本(~2.5MB), 资源走 DWP 延迟下载
+    ├── 通过 cache:DownloadResources(ALL_RESOURCES, onComplete, onProgress) 主动下载
+    ├── 进度条：DrawingMachine ornate_frame_1 卷纹边框 + 紫色渐变填充 + 流动光效
+    ├── 互动特效：鼠标移动跟踪紫色光点 + 点击涟漪 + 环境音符粒子
+    ├── 背景：选卡背景图(image/选卡背景.png) + 暗色遮罩 + Logo
+    ├── 虚拟最低停留 1s (timeCap), 避免 Web 端闪屏
+    ├── 超时 30s → 显示重试按钮
+    └── 全部下载完 + displayProgress≥99% → ScreenManager.Switch("title")
+
+  标题画面 (TitleScreen)
+    ├── "开始比赛" → TutorialEventScreen (老师对话) → 教学战或地图
+    │   ├── 新手判定: !HasShownZeroTutorial && (ForceNewbie || totalRuns==0)
+    │   ├── 新手: 5行完整对话 → 选"是"进教学战 / 选"否"直接进地图
+    │   └── 老玩家: 2行简化对话 → 选"复习"进教学战 / 选"不用"直接进地图
+    ├── "继续旅程" → 读取存档 → 地图画面 (有存档时显示)
+    ├── "游戏规则" → 多页规则弹窗
+    ├── "图鉴"     → 图鉴画面
+    ├── "生涯统计" → 胜率/历史弹窗
+    └── "快速战斗" → 直接进入战斗 (测试用)
+
+  教学系统 (三层架构)
+    第一层: TutorialEventScreen (669行) — 老师对话事件
+    │ 双立绘(白川泠+音乐老师) + 打字机效果 + 二选一分支
+    │ 选"教学" → 进入教学战 (enemyId=music_teacher, isTutorial=true)
+    │ 选"跳过" → 标记ZeroTutorialShown + 进地图
+    │
+    第二层: TutorialController (803行) — 教学战斗6步状态机
+    │ RHYTHM → ACTION → CHARGE_DONE → ATTACK → MING → KILL
+    │ "拍到达前时停"机制: 暂停在判定窗口左侧 → 显示SpeechBubble → 玩家操作
+    │ 安全特性: 自动校正/5次失败自动跳过/HP恢复/inputBlocked防护
+    │ 教学战敌人: music_teacher (37HP, chargeCap=1, 不使用鸣)
+    │
+    第三层: 1-3关渐进式文字提示 (GUIDE_STAGES, BattleScreenV2内)
+    │ 条件: 完成过教学战(DidTutorialBattle) + 地图1-3层 + 非教学战
+    │ 阶段1: 前奏结束后显示 "请跟着律动条点击空格跟拍键..."
+    │ 阶段2: 跟拍成功2回合后 "在第四拍使用不需能量的「音」蓄力..."
+    │ 阶段3: 蓄力≥1后 "可以消耗一个「音」使用「奏」..."
+    │ 阶段4: 蓄力≥2后 "可以使用「鸣」了..."
+    │ 不持久化: 每场战斗从阶段1重新开始
+    │
+    辅助对话 (DialogueModal, 仍在使用):
+    │ REWARD: 教学战胜利后老师赠琴对话 (RewardScreen)
+    │ MAP_FIRST: 首次进入地图时老师介绍地图 (MapScreen)
+    │ SKILL_PICK: 首次选技艺时老师介绍选卡 (RewardScreen)
+    │
+    ⚠️ 已弃用:
+      TutorialModal (118行) — 规则说明弹窗, 已被TutorialEventScreen替代, 无调用方
+
+  地图画面 (MapScreen)
+    ├── 18层网络图, 底部→顶部滚动
+    ├── 倒计日显示 (D-18 → D-1)
+    ├── 6种节点类型: battle/shop/rest/encounter/elite/boss
+    ├── 顶部: HP + 金币 + 倒计日 + 图鉴按钮 + 暂停按钮
+    ├── 右侧: 导航图例(各节点类型icon+名称)
+    ├── 点击可达节点 → 进入对应屏幕
+    ├── 奇遇节点变异: 15%→突袭战斗, 10%→突袭商店, 75%→正常奇遇
+    ├── Boss通关 → 胜利结算(生涯记录+存档清除+手动"返回标题"按钮)
+    ├── 自动存档(每次进入地图时, 未通关)
+    └── Dev模式: 左侧房间类型快捷选择器(含事件ID选择弹窗)
+
+  战斗画面 (BattleScreen)
+    ├── 阶段: show_intent → rhythm → action → resolve → result
+    │   ├── show_intent: 展示敌方意图(含预览伤害)
+    │   ├── rhythm: 4拍跟拍 (跟拍按钮+空格键)
+    │   ├── action: 倒计时选技能 (音/奏/鸣/静)
+    │   ├── resolve: 结算博弈 + SI引擎效果
+    │   └── result: 反馈 + 胜负检查
+    ├── 跟拍失败 → 跳过action, 仅敌方行动
+    ├── Piano双行动: rhythm→choice1→rhythm→choice2→resolve
+    ├── 暂停/图鉴 弹窗
+    └── 胜利→奖励屏幕 / 失败→标题
+
+  奖励画面 (RewardScreen)
+    ├── 金币奖励 (层数*基础+随机)
+    ├── 3选1技艺 (按层数概率分tier)
+    └── 精英/Boss额外掉落乐器
+
+  商店画面 (ShopScreen)
+    ├── 技艺: 2初级 + 1中级 + 1高级
+    ├── 乐器: 1普通 + 1精良 + 1高级(30%传奇)
+    └── 价格: 技艺30-150g, 乐器64-240g
+
+  休息画面 (RestScreen)
+    ├── 选项A: 休息 (最大HP+12, 回复20%新最大HP) [代码: ChangeMaxHp(12) → heal=floor(newMax*0.2)]
+    └── 选项B: 练习 (随机入门技艺 + 基本功攻+2或防+2) [代码: RollBeginnerSkill() + AddFundamentalAtk/Def(2)]
+
+  事件画面 (EventScreen)
+    └── 8种随机事件, 每局不重复(详见 4-2)
+
+  图鉴画面 (CodexScreen)
+    ├── 技艺tab + 乐器tab
+    ├── 按tier分组, 显示解锁状态
+    └── GM模式: 全部可见
+
+================================================================================
+              四-1、地图生成规则详解 (MapGenerator + MapData)
+================================================================================
+
+【4.1.1 基本参数】
+
+  总层数: 18 层 (MapData.TOTAL_LAYERS = 18)
+  倒计日: 19 - layer (层1=D-18, 层18=D-1)
+  内容高度: 1920px, 底部→顶部滚动
+  节点半径: 30px, 点击热区: 70px
+
+【4.1.2 每层节点数量】
+
+  层     | 节点数   | 说明
+  -------|---------|------------------------
+  1-5    | 3-4     | 起点多入口(杀戮尖塔风格)
+  6-16   | 2-4     | 标准区域
+  17     | 2-3     | Boss前休息区
+  18     | 1       | Boss固定单节点
+
+【4.1.3 节点类型分配规则】
+
+  基础权重 (MapData.BaseWeights):
+    battle=40, encounter=25, rest=12, elite=10, shop=5
+
+  后半段调整 (layer >= 13):
+    battle-5, elite+5
+
+  固定规则 (优先于概率分配):
+    层 1-3:   全部 battle (tier-0入门区)
+    层 4:     禁止 battle (刚过入门区, 确保多样性)
+    层 1-7:   禁止 elite (精英仅出现在后半段)
+    层 10:    至少1个 rest (中途强制休息点)
+    层 13:    至少1个 elite (保证精英出现)
+    层 17:    全部 rest (Boss前休息区)
+    层 18:    boss (固定)
+
+  商店间隔: 两个商店之间至少隔2层
+
+  路径多样性: 同一层不能全部相同类型
+    (全部相同时随机改变1个非固定约束节点)
+
+【4.1.4 连线生成 (杀戮尖塔风格)】
+
+  规则:
+    1. 每个节点按位置比例映射到下一层的"自然目标"
+    2. 连接数概率: 1条(60%), 2条(30%), 3条(10%)
+    3. 额外连接只连相邻节点(±1索引)
+    4. 去除交叉边: from从左到右扫描, to必须单调不递减
+    5. 保证每个节点至少1条出边, 每个下层节点至少1条入边
+    6. BFS验证全图连通性, 不可达节点自动修复
+
+  位置计算:
+    单节点: x=0.5±小偏移(避免一条直线)
+    多节点: 均匀分布(0.15~0.85) + 间距35%随机抖动
+
+【4.1.5 敌人池 (按层数分配)】
+
+  层     | 普通敌人池                    | 精英池       | Boss池
+  -------|------------------------------|-------------|--------
+  1-3    | music_lover (入门怪)          | -           | -
+  4-7    | amateur_singer, street_musician | elite_band | -
+  8-10   | street_musician, band_member  | elite_band  | -
+  11-13  | band_member                   | elite_band  | -
+  14-16  | band_member                   | elite_band  | -
+  18     | -                             | -           | school_champion
+
+【4.1.6 难度缩放 (DifficultyScale)】
+
+  层范围   | HP缩放  | 伤害缩放 | 金币范围
+  ---------|--------|---------|--------
+  1-3      | 1.0x   | 1.0x    | 10-20
+  4-7      | 1.0x   | 1.0x    | 10-15
+  8-10     | 1.1x   | 1.05x   | 15-20
+  11-13    | 1.2x   | 1.1x    | 18-25
+  14-16    | 1.3x   | 1.15x   | 22-30
+
+【4.1.7 品质概率表】
+
+  技艺品质 (SkillQualityByLayer):
+    层 1-5:   beginner=80%, advanced=18%, expert=2%
+    层 6-9:   beginner=60%, advanced=30%, expert=10%
+    层 10-13: beginner=45%, advanced=38%, expert=17%
+    层 14-17: beginner=30%, advanced=42%, expert=28%
+
+  乐器品质 (InstrumentQualityByLayer):
+    层 1-5:   common=85%, tuned=15%, custom=0%, legendary=0%
+    层 6-9:   common=60%, tuned=30%, custom=10%, legendary=0%
+    层 10-13: common=40%, tuned=35%, custom=20%, legendary=5%
+    层 14-17: common=25%, tuned=35%, custom=28%, legendary=12%
+
+【4.1.8 节点状态与可达性 (MapScreen)】
+
+  节点状态:
+    completed: 已完成(绿色✓)
+    current:   当前可选(紫色脉冲光环+类型标签)
+    locked:    不可达(灰色)
+
+  可达性规则:
+    首次进入: 层1所有节点均为"current"
+    后续: 只有上一个已完成节点的后继节点为"current"
+    路径记录: chosenPath[] 记录已走过的nodeId序列
+
+  连线状态:
+    completed: 已走过的路径(绿色实线+发光)
+    available: 当前可选路径(紫色虚线)
+    locked:    不可达路径(灰色虚线)
+
+【4.1.9 奇遇节点变异机制 (MapScreen._EnterNode)】
+
+  当玩家点击 encounter(❓) 节点时:
+    SeedManager.Random("event") 掷骰:
+      < 0.15 (15%): 变为普通战斗(从当前层敌人池抽取)
+      < 0.25 (10%): 变为商店
+      >= 0.25 (75%): 正常进入奇遇事件
+
+  ⚠️ 变异结果在点击时确定, 不可撤销
+  ⚠️ 变异使用 "event" 种子流, 保证种子确定性
+
+================================================================================
+              四-2、事件系统详解 (EventScreen)
+================================================================================
+
+【4.2.1 事件选择规则】
+
+  过滤条件:
+    1. 层数限制: event.minLayer <= 当前层 <= event.maxLayer
+    2. 唯一性: 本局未使用过的事件(usedEvents记录)
+    3. 如果全被用过: 放开唯一性限制, 只保留层数限制
+    4. 如果还是空(极端情况): 使用全部事件
+
+  选择方式: SeedManager.Random("event") 从可用事件中随机选1个
+  Dev模式: 可通过 params.eventId 指定事件ID
+
+  覆盖系统: DataOverride 可覆盖每个事件的:
+    - 顶层: title, desc, minLayer, maxLayer
+    - 选项: text, hint, goldCost, params中的数值
+
+【4.2.2 事件非战斗死亡机制】
+
+  部分事件选项会扣血(如乐谱残页、练习室冲突)
+  扣血后调用 CheckNonBattleDeath():
+    如果 HP <= 0:
+      显示"体力耗尽..."死亡提示
+      3秒后自动返回标题画面
+      调用者跳过后续逻辑(return true)
+
+【4.2.3 8种事件详细参数】
+
+  ┌─────────────────────────────────────────────────────────────────┐
+  │ 1. 天台练习 (rooftop)                                          │
+  │    层: 4-16 | 背景: image/tiantai.jpg                           │
+  ├─────────────────────────────────────────────────────────────────┤
+  │ 选项A: 🎵 加入合奏                                              │
+  │   效果: 获得1个随机入门(beginner)技艺                              │
+  │   兜底: 如果入门技艺已全部掌握, 显示"无新收获"                       │
+  │ 选项B: 👂 旁听学习                                              │
+  │   效果: 回复 36 HP [代码: healHp=36]                             │
+  └─────────────────────────────────────────────────────────────────┘
+
+  ┌─────────────────────────────────────────────────────────────────┐
+  │ 2. 乐谱残页 (sheet_music)                                       │
+  │    层: 6-16 | 背景: image/canye.jpg                              │
+  ├─────────────────────────────────────────────────────────────────┤
+  │ 选项A: 🎶 尝试演奏 (风险选项)                                     │
+  │   70%成功: 获得1个进阶(advanced)技艺 [代码: successChance=0.7]     │
+  │   30%失败: 受到 24 点伤害 (可致死!) [代码: failDamage=24]          │
+  │ 选项B: 💰 收藏起来 (安全选项)                                     │
+  │   效果: 获得 50 金币 [代码: goldGain=50]                         │
+  └─────────────────────────────────────────────────────────────────┘
+
+  ┌─────────────────────────────────────────────────────────────────┐
+  │ 3. 社团招新 (club_recruit)                                       │
+  │    层: 5-13 | 背景: image/new one.jpg                            │
+  ├─────────────────────────────────────────────────────────────────┤
+  │ 选项A: 🎤 参加试演 (需 40 金币)                                   │
+  │   效果: 获得1个随机普通~调校乐器 (普通30%/调校70%)                  │
+  │   [代码: goldCost=40, commonChance=0.3, 其余=调校]               │
+  │   兜底: 如果该品级已全有, 尝试另一品级                              │
+  │   金币不足时: 按钮置灰, 不可点击                                   │
+  │ 选项B: 👋 婉拒离开                                              │
+  │   效果: 无事发生                                                 │
+  └─────────────────────────────────────────────────────────────────┘
+
+  ┌─────────────────────────────────────────────────────────────────┐
+  │ 4. 自动贩卖机 (vending_machine)                                  │
+  │    层: 4-16 | 背景: image/售货机.jpg                              │
+  ├─────────────────────────────────────────────────────────────────┤
+  │ 选项A: 🪙 投入 36 金币 (赌博选项, 3种结果等概率)                    │
+  │   [代码: goldCost=36, outcomes=3]                                │
+  │   结果1: 掉出饮料 → 回复 48 HP [代码: healHp=48]                  │
+  │   结果2: 掉出乐谱 → 获得1个入门(beginner)技艺                     │
+  │   结果3: 机器卡住 → 什么也没有                                    │
+  │ 选项B: 🚶 路过不理                                              │
+  │   效果: 无事发生                                                 │
+  └─────────────────────────────────────────────────────────────────┘
+
+  ┌─────────────────────────────────────────────────────────────────┐
+  │ 5. 练习室冲突 (practice_room_conflict)                           │
+  │    层: 7-16 | 背景: image/对抗.jpg | 唯一的3选项事件               │
+  ├─────────────────────────────────────────────────────────────────┤
+  │ 选项A: 🎸 帮轻音部 (风险选项)                                     │
+  │   效果: 获得1个随机技艺(按当前层品质概率) + 受到 28 伤害 (可致死!)    │
+  │   [代码: damage=28]                                              │
+  │ 选项B: 🎻 帮管弦部 (平衡选项)                                     │
+  │   效果: 回复 24 HP + 获得 30 金币 [代码: healHp=24, goldGain=30]   │
+  │ 选项C: 🤝 调解矛盾 (需 50 金币)                                   │
+  │   效果: 获得调校以上品级乐器 (按当前层品质权重加权随机)              │
+  │   [代码: goldCost=50, 排除普通, 调校/定制/典藏按权重]              │
+  │   兜底: 如果乐器已全有, 显示"已拥有所有相关乐器"                    │
+  └─────────────────────────────────────────────────────────────────┘
+
+  ┌─────────────────────────────────────────────────────────────────┐
+  │ 6. 神秘转学生 (transfer_student)                                 │
+  │    层: 8-15 | 背景: image/转学生事件.jpg                           │
+  ├─────────────────────────────────────────────────────────────────┤
+  │ 选项A: 🎵 切磋一曲 (进入真实战斗!)                                 │
+  │   跳转: 直接 Switch("battle_v2", { enemyId="transfer_student" }) │
+  │   胜利奖励: 调校(tuned)乐器 (由 RewardScreen 发放)                │
+  │   ⚠️ 这是唯一会触发战斗的事件选项!                                 │
+  │ 选项B: 💬 友好交谈 (安全选项)                                     │
+  │   效果: 获得 30 金币 + 回复 36 HP                                 │
+  │   [代码: goldGain=30, healHp=36]                                 │
+  └─────────────────────────────────────────────────────────────────┘
+
+  ┌─────────────────────────────────────────────────────────────────┐
+  │ 7. 旧琴行 (old_music_shop)                                      │
+  │    层: 6-16 | 背景: image/oldshop.jpg                            │
+  ├─────────────────────────────────────────────────────────────────┤
+  │ 选项A: 🪙 花 40 金币淘宝 (赌博选项)                               │
+  │   50%概率: 获得普通(common)乐器                                   │
+  │   40%概率: 获得调校(tuned)乐器                                    │
+  │   10%概率: 获得定制(custom)乐器                                   │
+  │   [代码: goldCost=40, common=0.5, tuned=0.4, custom=0.1]        │
+  │   兜底: 如果该tier乐器已全有, 尝试其他tier; 全无→退回 20 金币      │
+  │ 选项B: 💪 帮忙搬货 (风险选项)                                     │
+  │   效果: 减少 31 HP, 获得 50 金币 [代码: damage=31, goldGain=50]   │
+  │   ⚠️ 可致死! (CheckNonBattleDeath)                               │
+  └─────────────────────────────────────────────────────────────────┘
+
+  ┌─────────────────────────────────────────────────────────────────┐
+  │ 8. 学长的忠告 (senior_advice)                                    │
+  │    层: 9-16 | 背景: image/senior.jpg                             │
+  ├─────────────────────────────────────────────────────────────────┤
+  │ 选项A: 🔍 查看Boss情报 (需 20 金币)                               │
+  │   效果: 弹出信息卡片, 显示Boss的:                                  │
+  │     HP / 蓄力上限 / 奏伤害 / 鸣伤害 / 防御 / 节拍失误率            │
+  │     已预生成的技艺和乐器列表 (GameRun.GetBossLoadout)              │
+  │   交互: 需手动点击"我看完了"按钮返回(不自动倒计时)                   │
+  │ 选项B: 👋 不用了，谢谢                                           │
+  │   效果: 无事发生                                                 │
+  └─────────────────────────────────────────────────────────────────┘
+
+【4.2.4 事件UI与视觉】
+
+  布局: 三栏结构 (左留白18% + 中间内容 + 右留白5%)
+    左侧留白给白川泠立绘(延迟0.3秒后滑入, 0.8秒动画)
+
+  背景: 每个事件有专属背景图(EVENT_BG_MAP), 覆盖半透明遮罩
+    UIEditOverlay支持: event_bg(背景透明度), event_portrait(立绘位置/透明度)
+    支持per-event覆盖(上下文=事件ID)
+
+  选项按钮:
+    金币不足时: 按钮半透明+置灰+禁用+"金币不足"提示
+    点击后: 选项区淡出, 结果区淡入
+    已选择后: 忽略后续点击(chosen_标志)
+
+  结果展示:
+    正常结果: 2.5秒后自动返回地图
+    Boss情报: 需手动点击返回
+    非战斗死亡: 3秒后返回标题
+    转学生战斗: 直接切换到战斗画面(不经过结果展示)
+
+【4.2.5 事件种子与确定性】
+
+  事件选择:     SeedManager.Random("event") → 从可用事件池随机
+  事件内概率:   SeedManager.Random("event") → 乐谱成功/失败, 贩卖机结果等
+  事件战斗敌人: SeedManager.Random("enemy") → 转学生战斗
+  掉落物品:     LootUtils 内部使用 SeedManager.Random("loot")
+
+  ⚠️ 同一种子+同一选择路径 = 完全相同的事件体验
+
+================================================================================
+                   五~十二章 → 子文档导航
+================================================================================
+
+  ⚠️ 为控制单文件体积, 第五~十二章已拆分为独立子文档。
+  AI 按需读取, 不必每次全部加载。
+
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │ 子文档                              │ 章节                    │ 何时读取 │
+  ├─────────────────────────────────────┼─────────────────────────┼─────────┤
+  │ docs/记忆文档-架构与系统.txt          │ 五 关键架构模式          │ 修改架构 │
+  │                                     │ 六 节拍系统参数          │ 修改节拍 │
+  │                                     │ 七 自定义NanoVG控件      │ 修改控件 │
+  │                                     │ 八 已验证接口            │ 查API   │
+  ├─────────────────────────────────────┼─────────────────────────┼─────────┤
+  │ docs/记忆文档-规范与历史.txt          │ 九 已知问题与待办        │ 查BUG   │
+  │                                     │ 十 开发规范             │ 查规范   │
+  │                                     │ 十一 开发历史           │ 查历史   │
+  │                                     │ 十二 AI协作工作流        │ 查方法   │
+  ├─────────────────────────────────────┼─────────────────────────┼─────────┤
+  │ docs/roadmap.md                     │ 路线图 (单一事实源)      │ 查进度   │
+  ├─────────────────────────────────────┼─────────────────────────┼─────────┤
+  │ docs/UI编辑技巧/画图机美化技法大全.txt│ 16章UI美化技法速查       │ 做新UI  │
+  │ docs/UI编辑技巧/AI自动美化规范.txt   │ AI创建UI的强制检查清单    │ 做新UI  │
+  └─────────────────────────────────────┴─────────────────────────┴─────────┘
+
+  ⚠️ 创建任何新UI界面时，必须遵循 docs/UI编辑技巧/AI自动美化规范.txt
+     核心要求：所有DMPanel必须使用SMART_PRESETS，不允许空参数雷霆按钮
+
+  【读取建议】
+  - 新会话起手: 只读主文档(本文件) 即可了解项目全貌
+  - 需要修改架构/节拍/控件: 追加读取 记忆文档-架构与系统.txt
+  - 需要查BUG/规范/历史: 追加读取 记忆文档-规范与历史.txt
+  - 需要审阅/修改游戏文本: 读取 docs/zh.json (i18n 字符串表, 234 key)
+  - 需要查进度/讨论方向: 读取 docs/roadmap.md (路线图单一事实源)
+  - 两个子文档有更新时, 各自更新自己的子文档版本号即可
+
+================================================================================
+                   版本管理规范
+================================================================================
+
+  【游戏版本号 (GAME_VERSION)】
+
+  格式: vMAJOR.MINOR.PATCH (语义化版本)
+  定义位置: scripts/core/Version.lua → GAME_VERSION (唯一修改处)
+  当前正式版: v3.2.0
+
+  版本号递增规则:
+    MAJOR (大版本): 系统级重构、核心玩法大改 (如 V2战斗系统、多人模式上线)
+    MINOR (小版本): 新功能、新内容、机制调整 (如 新增技艺/乐器、新事件、平衡调整)
+    PATCH (补丁):   BUG修复、数值微调、文档同步、代码重构 (无功能变动)
+
+  递增示例:
+    v3.0.0 → v3.0.1  修复了2个BUG + 数值微调
+    v3.0.1 → v3.1.0  新增了3个技艺 + 1个事件
+    v3.1.0 → v4.0.0  V3战斗系统上线
+
+  ⚠️ 关键规则:
+    1. 每次有功能变动 → 必须递增版本号 (至少 PATCH)
+    2. 纯文档/重构/无功能变动 → 不改游戏版本, 只更新文档版本
+    3. 版本号只升不降, 不允许跳跃或回退
+    4. 迭代日志中每条记录必须标注对应的游戏版本号
+    5. 文档头部的"游戏版本"字段需与 Version.lua 保持同步
+
+  【文档版本号】
+
+  各文档独立维护自己的版本号, 格式: vX.Y.Z 或 vX.Y
+  文档版本与游戏版本无关, 仅反映文档自身的修订历史。
+
+  【迭代日志版本号】
+
+  迭代日志的版本号 = 记录序号, 从 v3.0.0 时代重新计数。
+  格式: 按记录顺序递增 (如 #001, #002, ...)
+  详见: docs/开发记录/迭代日志.txt
+
+================================================================================
+  游戏版本: v3.2.0 | 文档版本: v2.8.0 | 更新日期: 2026-03-28
+  变更记录:
+    v2.8.0 - 文档断更修复 (3/19→3/28, 11天补齐):
+             main.lua(143→251): 9字体族(sans/heiti/display/impact/fun/wenkai/mono/serif/fangsong)
+               + Twemoji预注册(cache:GetResource+nvgCreateFont+nvgAddFallbackFont全18字体)
+               + 首帧NanoVGRender预热 + console.SetAutoVisibleOnError(false)抑制弹窗
+             TutorialController(629→803): encourage触发改为全局missTotal≥5(不再限STEP.RHYTHM)
+               + V12容错教学(roundMissCount≥1触发) + rhythmMissTotal逐拍累计
+             SpeechBubble(247→251): 新增autoDismiss模式(打字完成后不等点击,外部调Dismiss)
+             DrawingMachine(1440+→1370), DrawingMachineData(1500+→2410)
+             TitleScreen(1320→1370), BattleScreenV2(2297→2298)
+             新增font_preview.lua(372行): 9字体族渲染对比工具
+             总代码: 约47500行97文件 → 约52500行109文件
+    v2.7.0 - [v3.2.0迭代期间的中间更新]
+    v2.6.0 - TapTap Maker迁移后文档对齐:
+             docs/文件重命名: 13个文件名与skill引用对齐(架构和系统→记忆文档-架构与系统等)
+             docs/归档: 创建归档/目录, 迁移批次文件+旧迭代日志→归档/
+             文件行数同步: main.lua(119→137), ScreenManager(206→207),
+               BattlePauseModal(336→192 复用PauseMenu共享面板),
+               PauseMenu(588→578 导出4个共享面板工厂函数),
+               TitleScreen(1378→1256), PerfMonitor(315→375)
+             docs目录: 新增v3.1更新公告/taptap制造操作指南/3个JSON数据文件
+             iOS半速修复: main.lua新增wall-clock dt修正描述
+    v2.5.0 - UI视觉方案v3.0纹理渲染决策记录:
+             项目概要新增【UI视觉】字段: v3.0 NanoVG纹理渲染方案
+             docs目录新增: UI视觉设计方案.txt(v3.0), UI素材需求清单.txt
+             关键决策: 赛博朋克方案(v3.0.0回滚) → v3.0纹理渲染方案
+               核心洞察: NanoVG几何渲染→纹理渲染(nvgCreateImage+nvgImagePattern)
+               开发流程: 标题界面"新UI测试"按钮+G_USE_TEXTURE_UI标志
+               实施顺序: 战斗→奖励→商店→地图→事件/休息→标题
+               纪律约束: 不建UITheme/不写NanoVG装饰层/纹理=安静画布
+    v2.4.0 - v3.1 清理与路线图:
+             BattleResolver行数: 1316→935 (删除ResolvePianoDual死代码381行)
+             迭代日志归档: v3.0~v3.1的25条记录→归档/迭代日志-v3.1之前.txt
+             docs目录: 新增数值总览.txt, 新增归档/迭代日志-v3.1之前.txt
+             记忆文档-规范与历史.txt: 新增九-2未来路线图(R1~R8, P0~P3优先级)
+    v2.3.0 - 赛博朋克主题回滚:
+             ui/模块: 7个→4个, 删除UITheme.lua/CyberOverlay.lua/CyberNVG.lua/MusicNVG.lua
+             assets删除: Textures/UI/cyber_*.png(16张)+Textures/UI/music/(8张)+style_anchor_cyberpunk.png
+             总代码: 35756行85文件→约32000行81文件
+    v2.2.0 - 音乐主题UI改版文件结构同步:
+             ui/模块: 6个→7个, 新增MusicNVG.lua(643行)音乐主题NanoVG装饰库
+             UITheme.lua: 220→329行(新增GetMusicTexture API+TEXTURE_MAP)
+             CyberOverlay.lua: 320→470行(集成音乐装饰绘制)
+             更新16个文件行数(screens/battle/widgets全面音乐装饰集成)
+             总代码: 32669行80文件→35756行85文件
+             assets新增: Textures/UI/music/ (8个PNG装饰纹理, 共146KB)
+    v2.0.0 - 文档大重构: 拆分为主文档(ch1-4) + 2个子文档(ch5-8, ch9-12)
+             新增: 子文档导航章节、版本管理规范章节
+             归属: 记忆文档-架构与系统.txt (ch5-8, 507行)
+                   记忆文档-规范与历史.txt (ch9-12, 565行)
+             目的: 解决文件过大导致AI分段读取的问题
+             原文档版本: v1.9.7 (1711行 → 拆分后主文档约700行)
+    v1.9.7 - [历史版本记录已归入子文档 记忆文档-规范与历史.txt 尾部]
+================================================================================
+

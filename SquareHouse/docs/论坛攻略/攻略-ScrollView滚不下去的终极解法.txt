@@ -1,0 +1,270 @@
+【TapTap Maker 开发心得】ScrollView滚不下去？一个属性搞定——Flexbox布局下的经典陷阱
+
+作者：浠涫
+分类：#开发心得
+开发引擎：TapTap Maker (UrhoX)
+
+────────────────────────────────────────────────────────────────
+
+第一章  这个bug有多常见
+
+如果你用过UrhoX的UI库做过任何带滚动列表的界面，
+你大概率遇到过这个问题：
+
+  ScrollView里塞了一大堆内容，明明超出了屏幕，
+  但手指往下拉，它弹一下就弹回顶端。
+  或者更诡异——根本滑不动，像是被钉死了一样。
+
+我在开发过程中至少遇到过三次：
+调试面板的参数列表滚不动、图鉴页的内容被截断、
+地图的内容死活拉不上去。
+
+每次都花了不少时间排查，最后发现原因完全一样——
+少写了一个属性。
+
+这篇文章把这个问题彻底说清楚，以后再遇到直接翻这篇就行。
+
+
+第二章  问题复现——最小案例
+
+先写一个最简单的会出问题的代码：
+
+  UI.Panel {
+      width = "100%", height = "100%",
+      flexDirection = "column",
+      children = {
+          -- 顶部标题栏（固定高度）
+          UI.Label { text = "标题", height = 50 },
+
+          -- 滚动区域（希望填满剩余空间）
+          UI.ScrollView {
+              width = "100%",
+              flexGrow = 1,          -- ← 想让它占满剩余
+              scrollY = true,
+              children = {
+                  -- 大量内容...
+                  UI.Panel { height = 2000, children = { ... } }
+              }
+          }
+      }
+  }
+
+看起来没问题对吧？flexGrow = 1，应该占满标题栏下面的全部空间。
+但实际运行——滑不动。
+
+为什么？
+
+
+第三章  根本原因——flexBasis的默认值
+
+答案藏在Flexbox的布局规则里。
+
+关键概念：flexBasis 决定元素在分配剩余空间之前的"初始尺寸"。
+
+  flexBasis 的默认值是 "auto"
+  "auto" 的含义是：用内容的实际高度作为初始尺寸
+
+对于普通的Panel，这没问题。
+但对于 ScrollView——内容有2000px高，
+flexBasis = "auto" 就意味着 ScrollView 的初始高度 = 2000px。
+
+然后 flexGrow = 1 在已经2000px的基础上再分配剩余空间。
+结果：ScrollView 的最终高度 ≥ 2000px。
+
+容器高度 ≥ 内容高度 → maxScroll = 0 → 无法滚动。
+
+如果你设了 overflow = "hidden"（ScrollView 默认设了），
+内容倒是被裁剪了，看起来好像该滚——但布局层面
+它认为自己足够大，所以不需要滚。
+
+这个和 CSS 里的行为完全一致。
+如果你做过前端，应该知道 flex: 1 和 flex-grow: 1 的区别。
+没做过前端的话，看下一章的解法就够了。
+
+
+第四章  解法——一个属性
+
+加上 flexBasis = 0：
+
+  UI.ScrollView {
+      width = "100%",
+      flexGrow = 1,
+      flexBasis = 0,     -- ← 就这一行
+      scrollY = true,
+      children = { ... }
+  }
+
+flexBasis = 0 的含义：初始尺寸为零，完全由 flexGrow 来分配空间。
+
+加了这行后：
+  1. ScrollView 初始高度 = 0
+  2. flexGrow = 1 → 分到父容器剩余的全部空间（比如750px）
+  3. 内容2000px > 容器750px → maxScroll = 1250px → 可以滚动了
+
+或者用简写 flex = 1：
+
+  UI.ScrollView {
+      width = "100%",
+      flex = 1,            -- 等于 flexGrow=1 + flexShrink=1 + flexBasis=0
+      scrollY = true,
+      children = { ... }
+  }
+
+flex 是一个语法糖，在Yoga布局层面自动把 flexBasis 设为0。
+所以 flex = 1 就够了，不需要再单独写 flexBasis。
+
+推荐用 flex = 1，短且不容易忘。
+
+
+第五章  为什么只有 ScrollView 会踩这个坑
+
+你可能会想：其他组件也用 flexGrow，为什么不出问题？
+
+因为普通组件没有"滚动"这个概念。
+一个 Panel 设了 flexGrow = 1 + flexBasis = "auto"，
+如果内容超出了，要么溢出显示，要么被裁剪。
+但不管怎样，内容还在那儿，视觉上只是被遮住了，不影响交互。
+
+ScrollView 不一样。它的核心功能就是"内容超出时可以滚动"。
+但Flexbox布局在上游就把它撑到了内容高度——
+轮到ScrollView做滚动计算时，发现自己已经够大了，不需要滚。
+
+所以这是一个"布局系统和滚动系统对高度的理解不一致"的问题。
+flexBasis = 0 的作用就是告诉布局系统：
+"别看内容有多高，你就给我从零算起。"
+
+
+第六章  引擎的自动保护机制
+
+因为这个坑太常见了，引擎的 ScrollView 组件后来加了自动检测：
+
+  local hasFlexGrow = (props.flexGrow and props.flexGrow > 0)
+                   or (props.flex and props.flex > 0)
+  if hasFlexGrow and props.flexBasis == nil and not props.flex then
+      props.flexBasis = 0
+      print("[ScrollView] Auto-set flexBasis=0 ...")
+  end
+
+逻辑是：如果检测到你写了 flexGrow 但没写 flexBasis，
+并且也没用 flex 简写（flex 简写自带 flexBasis=0），
+就帮你自动加上 flexBasis = 0，并在控制台打一行提示。
+
+所以如果你在日志里看到这行：
+
+  [ScrollView] Auto-set flexBasis=0 (flexGrow=1 detected).
+
+说明你中招了。虽然引擎帮你修了，但最好还是自己写明确。
+
+
+第七章  实际修复案例
+
+我的项目里有个 UIStyleLab 调试面板。
+上半部分是预览区（固定高度），下半部分是参数调整区（需要滚动）。
+
+一开始参数区死活滚不动。diff 只改了一行：
+
+  -- 修复前
+  UI.ScrollView {
+      width = "100%", flexGrow = 1, flexShrink = 1,
+      scrollY = true,
+      children = { ... }
+  }
+
+  -- 修复后
+  UI.ScrollView {
+      width = "100%", flexGrow = 1, flexShrink = 1, flexBasis = 0,
+      scrollY = true,
+      children = { ... }
+  }
+
+就加了 flexBasis = 0。从"完全滚不动"到"丝滑滚动"。
+
+地图界面的图鉴ScrollView、NavigationOverlay的导航列表，
+全是同一个问题，同一个修法。
+
+
+第八章  完整检查清单
+
+以后写 ScrollView 时，对着这个清单检查：
+
+  ┌─────────────────────────────────────────────────────┐
+  │  ScrollView 防踩坑清单                               │
+  ├─────────────────────────────────────────────────────┤
+  │                                                     │
+  │  □ 用了 flex = 1 或 flexBasis = 0？                 │
+  │    （没写 = 默认 auto = 按内容撑开 = 滚不动）        │
+  │                                                     │
+  │  □ 父容器有明确的高度约束？                          │
+  │    （父容器也是 flex 布局？确保链路上每一级都有约束） │
+  │                                                     │
+  │  □ scrollY = true 或 scrollX = true？               │
+  │    （scrollY 默认 true，一般不用写；                 │
+  │      水平滚动需要显式 scrollX = true）               │
+  │                                                     │
+  │  □ 内容确实超出了容器？                              │
+  │    （内容比容器小 → 自然不需要滚动，不是bug）         │
+  │                                                     │
+  └─────────────────────────────────────────────────────┘
+
+最常见的"正确写法"模板：
+
+  -- 模板A：占满剩余空间（最常用）
+  UI.ScrollView {
+      flex = 1,
+      scrollY = true,
+      children = { ... }
+  }
+
+  -- 模板B：固定高度
+  UI.ScrollView {
+      height = 400,
+      scrollY = true,
+      children = { ... }
+  }
+
+  -- 模板C：百分比高度
+  UI.ScrollView {
+      height = "60%",
+      scrollY = true,
+      children = { ... }
+  }
+
+模板B和C不需要 flexBasis，因为高度已经被明确指定了，
+不存在"被内容撑开"的问题。
+
+只有模板A——用 flexGrow 让它自适应填充——才需要注意 flexBasis。
+
+
+第九章  延伸——flexShrink 的另一个坑
+
+说到 Flexbox，还有一个常见问题：
+子元素的内容超出 ScrollView 容器，但不是"滚不动"，
+而是"内容被压缩/截断"了。
+
+这通常是 flexShrink 的问题。Yoga（UrhoX用的布局引擎）
+默认 flexShrink = 0，意味着元素不会被压缩。
+
+但如果你在某个中间层级设了 flexShrink = 1，
+它可能会把本该2000px高的内容压缩到容器高度，
+导致内容挤在一起而不是触发滚动。
+
+解决办法：ScrollView 的直接子元素（内容容器），
+不要设 flexShrink = 1。让它保持原始高度，
+ScrollView 会负责处理溢出的部分。
+
+
+第十章  一句话总结
+
+  ScrollView + flexGrow → 必须加 flexBasis = 0
+  或者直接用 flex = 1 一步到位。
+
+就这么简单。但因为默认值是 "auto"，
+而 "auto" 在ScrollView的场景下几乎永远是错的，
+所以这个坑几乎每个人都会踩一次。
+
+现在你知道了，以后不用再踩了。
+
+────────────────────────────────────────────────────────────────
+
+希望这篇能帮你在ScrollView问题上少花几个小时。
+如果你的同事/朋友也在抓头为什么滚不动，把这篇发给他就行。

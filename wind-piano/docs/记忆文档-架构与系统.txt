@@ -1,0 +1,28 @@
+# 风物之钢琴 — 架构与系统
+
+## 1. 文件结构
+/workspace/
+├── scripts/              # 游戏代码（AI 主战场）
+│   ├── main.lua          # 入口文件
+│   └── genshin_decor.lua # 罗盘玫瑰边框 + 音符符文 + 标签绘制模块
+├── assets/               # 游戏资源（图片/音频/模型）
+├── docs/                 # 项目文档（记忆/设计/记录）
+├── project-skills/       # 项目级 Skill（20个，平台自动注册）
+├── CLAUDE.md             # 智能体准则（始终生效）
+├── engine-docs/          # 引擎文档（只读，需要时查阅）
+├── examples/             # 示例代码（只读，需要时参考）
+├── templates/            # 脚手架（只读，新建时使用）
+└── urhox-libs/           # 引擎库（只读，了解 API 用法）
+
+## 2. 模块关系图
+（随开发推进绘制）
+
+## 3. 数据流
+（待填写）
+
+## 4. 技术选型
+- 引擎：UrhoX（基于 Urho3D 1.8）
+- 脚本：Lua 5.4
+- UI 系统：urhox-libs/UI（Yoga Flexbox + NanoVG）
+- 2D 绘图：NanoVG（必须用 NanoVGRender 事件）
+- 物理：Box2D（2D）或 Bullet（3D）

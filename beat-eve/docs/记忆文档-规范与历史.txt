@@ -1,0 +1,563 @@
+================================================================================
+        节拍前夜 - 记忆文档·规范与历史 (第九~十二章)
+================================================================================
+
+归属: 节拍前夜记忆文档 拆分子文档
+内容: 九、已知问题与待办 / 十、开发规范 / 十一、开发历史 / 十二、AI协作工作流方法论
+主文档: docs/节拍前夜记忆文档.txt (第一~四章 + 导航)
+
+================================================================================
+                   九、已知问题与待办
+================================================================================
+
+【已修复BUG】
+
+  0. MapScreen 确认弹窗卡死 ✅ (Modal.Confirm→标准Modal)
+     现象: 标题→地图→点击关卡节点后弹出确认弹窗, 所有按钮无响应, 只能刷新
+     原因: UI.Modal.Confirm 创建时 isOpen=true, 但从未调用 Open()/PushOverlay(),
+           Modal 不在 overlayStack_ 中, 但 HitTest 捕获所有输入, 按钮事件路由失败
+     修复: 改用标准 Modal 模式 (创建关闭状态→AddChild→Open()), 与 TitleScreen/
+           BattleScreen 的 Modal 用法一致, 正确触发 PushOverlay
+     验证: 电脑端已验证可用; 手机端待验证 (用户反映原bug主要在手机端触发)
+     涉及文件: MapScreen.lua
+     教训: ⚠️ 不要用 UI.Modal.Confirm, 用标准 UI.Modal + Open()/Close() 模式
+  
+  1. 跟拍乱按无惩罚 ✅ (RhythmEngine三状态判定)
+  1b. 标题页"返回标题"残留横幅 ✅
+  1c. 战斗初始技能按钮显示为可用 ✅
+
+【Phase 5.2 已修复BUG (上线前优化)】
+
+  BUG-1: pairs()非确定性迭代破坏种子系统 ✅
+    MapGenerator.WeightedRandom / LootUtils.WeightedPick / EnemyLoadoutGenerator
+    pairs()遍历hash表顺序不确定, 导致同种子不同运行结果不同
+    修复: 收集键→table.sort→ipairs确定性迭代
+
+  BUG-2: 即兴技能damage/defense buff在使用前被清除 ✅
+    SkillInstrumentEngine.OnRoundStart 清除所有improviseBuffs,
+    但damage/defense要到结算阶段才使用
+    修复: OnRoundStart只消耗heal/charge, 保留damage/defense到结算
+    新增: ModifyPlayerDefend中defense buff处理(+3防御)
+
+  BUG-3: BattleUIUpdater+BattleEffects模块状态跨战斗残留 ✅
+    lastPlayerHp_/portraitAnims_等模块级变量在第二场战斗残留旧值
+    修复: 添加Reset()函数, BattleScreen.Create时调用
+
+  BUG-4: CareerManager os.time()无保护 ✅
+    部分平台os.time()不可用会崩溃
+    修复: pcall包裹, 失败返回0
+
+【Phase 5.2 性能优化】
+
+  PERF-1: RhythmEngine.GetState()每帧2张表 ✅
+    60fps × 2表 = 120表/秒, 持续GC压力
+    修复: 预分配cachedState_/cachedBeatHits_, 原地更新字段
+
+  PERF-3: EnemyData.GetByTier()每次重建数组 ✅
+    修复: 模块加载时预计算tierCache_, GetByTier()零分配
+
+  PERF-4: MapGraphWidget渲染性能 ✅
+    nodeMap每帧重建 → 缓存+脏标志
+    drawDashedBezier每次分配pts/cumLen → 模块级预分配复用
+    ptIdx在dash循环内重置→O(n²) → 保持单调递增→O(n)
+
+【Phase 5.2 警告修复】
+
+  WARN-1: 音量5.0笔误→0.5 (3处: BattleResolver×2, BattleEffects×1) ✅
+  WARN-2: 未用变量shield (BattleResolver第738行) ✅
+  WARN-3: 未用函数IsLandscape (BattleUIBuilder第20行) ✅
+
+【已知BUG - 高优先级】
+
+  B0. TutorialController inputBlocked 竞态条件永久死锁 ✅ 已修复 (BUG-24)
+     现象: 教学战斗中玩家忽略教程指导连续蓄力3次后使用鸣,
+           游戏卡在 inputBlocked=true 状态, 所有拍强制miss, 永久冻结
+     原因: 两阶段approach检测(Stage1设inputBlocked, Stage2暂停)之间,
+           onChoiceBeatOpen自动结算抉择拍, inputBlocked永远无法清除,
+           形成"自我强化死锁"(inputBlocked→强制miss→自动结算→无法暂停→循环)
+     修复: 三层防护
+       (1) OnBeforeRound: 清除残留 inputBlocked
+       (2) Update: 检测beat已被消费但inputBlocked仍为true, 强制清除
+       (3) _TriggerBeatApproachStop: else兜底分支, 非暂停时也清除inputBlocked
+     附加: 步骤自动校正(ACTION→CHARGE_DONE if charge≥1, CHARGE_DONE→MING if charge≥2)
+     涉及文件: battle/TutorialController.lua (+30行, 3处防护逻辑)
+
+  B1. 轮指(tremolo)触发模式错误 ✅ 已修复
+     现象: 轮指应该每3次奏命中触发1次(模式001001),
+           但实际触发模式为001(01)重复, 频率过高
+     原因: 轮指触发的奏本身也被计入了下一轮的attackSmallHitCount,
+           导致计数提前递增, 实际周期缩短为01交替
+     修复: 在ModifyPlayerDamage中轮指触发时设置tremoloFired标记,
+           OnPlayerAttackHit中检测到tremoloFired则跳过计数,
+           确保001严格循环。钢琴双行动模式已验证兼容。
+     涉及文件: SkillInstrumentEngine.lua, EnemySIEngine.lua, GameRun.lua
+
+  B2. 共鸣(resonance)三个子问题 — 设计如此,关闭
+     (a) 黄字提示只在"音"行动下显示 — 共鸣对攻击/防御的加成通过
+         applyResonance()在伤害/护盾计算末尾统一应用,黄字仅在预览中显示
+     (b) "音"的x1.15无实际意义 — 设计如此,共鸣定位是强化攻击/防御大数值,
+         蓄力+1是整数操作不走乘法加成,math.floor(1*1.15)=1符合预期
+     (c) 蓄力检测时机 — GameRun.Set("charge")在结算前同步,检测正确
+     状态: 非BUG,设计符合预期,关闭
+
+【已完成功能】
+
+  ✅ TitleScreen 行数接近阈值 — 闭包紧耦合且<1500行, 评估后跳过
+  ✅ BattleUIBuilder 行数 — 已降至1114行, 暂停弹窗已提取为 BattlePauseModal.lua
+  ✅ DebugPanel 拆分 — 1755→531行, TAB_BUILDERS委托模式, 10个Tab模块
+  ✅ 音乐节拍同步 — V2系统使用 AudioManager.GetBGMTime() BGM硬件时钟驱动
+  ✅ 难度递进 — MapData.DifficultyScale 5档层数递增, 已全部接入
+  ✅ TapTap 发布 — v3.0.0已上线 (app_id=819105)
+  ✅ ResolvePianoDual 死代码清理 — 381行废弃代码已删除 (v3.1迭代#001)
+
+【代码质量】
+
+  超标文件 (评估后暂不拆分):
+    BattleScreenV2(2298行🚨), TitleScreen(1370行), MapScreen(1288行),
+    BattleUIBuilder(1114行), UIEditOverlay(1016行)
+    ✅ 已降至1000行以下: BattleResolver(970行), SkillInstrumentEngine(869行), EventScreen(723行)
+
+  旧版音效:
+    assets/Sounds/ 仍有5个音效文件, AudioManager 仍引用5个, 暂保留
+
+================================================================================
+                   九-2、未来路线图
+================================================================================
+
+  ⚠️ 路线图已迁移至独立文档，此处不再维护副本。
+
+  单一事实源: docs/roadmap.md
+  自动同步: roadmap-sync skill (docs/skills/roadmap-sync/SKILL.md)
+
+  迁移日期: 2026-03-18
+  迁移原因: 旧路线图状态严重滞后(R1/R2/R4实际已完成但文档仍标"待开发")
+
+================================================================================
+                    十、开发规范
+================================================================================
+
+  代码行数限制:
+    单文件 < 1500 行
+    超过 1000 行时考虑提取模块
+    ⚠️ 当前超标/接近: BattleScreenV2(2298🚨超标,评估跳过),
+       TitleScreen(1370), MapScreen(1288),
+       BattleUIBuilder(1114), UIEditOverlay(1016)
+    ✅ 已降至安全线: BattleResolver(970), SkillInstrumentEngine(869), EventScreen(723)
+    ✅ 已拆分: DebugPanel(1755→531), BattleUIBuilder(1301→1114)
+
+  命名规范:
+    模块: PascalCase (BattleLogic, EnemyAI)
+    局部变量: camelCase, 模块私有变量加下划线后缀 (state_, ui_, battle_)
+    常量: UPPER_CASE (PLAYER_CHARGE_CAP, COLORS)
+
+  UI 颜色: 统一定义在 BattleUIBuilder.COLORS 表, 主色调紫色 (212,165,255)
+
+  UI 双端坐标修改规范:
+    用户给出的像素值默认为电脑端(桌面)测量值。
+    手机端需按 Modal/容器 宽度比例缩减:
+    - 桌面端 fullscreen Modal ≈ 1800bp, 手机端 xl Modal = 800bp
+    - 比例参考: 手机端值 ≈ 桌面端值 × 0.7~0.85 (视具体元素灵活调整)
+    - 使用 `isMobile_ and X or Y` 模式区分
+    - 示例: 名字列 桌面130 / 手机110, 按钮 桌面36 / 手机44(触控更大)
+
+  模块引用:
+    引擎库: require "urhox-libs/UI" 或 require "urhox-libs.Effects.Effects"
+    游戏模块: require "core.GameRun" (用点号, 从 scripts/ 开始)
+    ⚠️ 禁止使用 require("scripts.xxx") 前缀! 虽然 scripts/ 是资源根目录两种写法都能运行,
+    但项目统一使用无前缀风格: require("ui.RarityStyle") 而非 require("scripts.ui.RarityStyle")
+    (v4.0.0 已全面统一, 见迭代#023)
+
+  持久化: 统一使用 clientScore API, JSON序列化
+  随机数: 统一使用 SeedManager (不要用 math.random)
+
+  自定义控件: 使用 UI.Widget:Extend("Name") 模式
+  事件数据: eventData["Key"]:GetType() 或 eventData:GetType("Key")
+
+  ⚠️ DebugPanel 同步规则 (必须遵守!):
+    每次新增/修改数据模块(敌人、技艺、乐器、事件、地图等)时,
+    必须同步更新 DebugPanel 对应 Tab 的编辑UI, 确保:
+    1. 新增字段 → 添加对应 SliderRow/编辑控件
+    2. 修改字段范围 → 更新 SliderRow 的 min/max
+    3. 新增数据模块 → 添加新 Tab 或在已有 Tab 中扩展
+    4. 修改 DataOverride 存储结构 → 同步更新 DebugPanel 的读写调用
+    检查清单: 改了数据 → DebugPanel对应Tab更新了吗?
+
+================================================================================
+                  十一、开发历史
+================================================================================
+
+  Phase 1: 基础框架 → ScreenManager, GameRun, EventBus, BattleLogic(v1)
+  Phase 2: 内容补全 → 立绘/音频/视觉反馈/地图系统
+  Phase 3: 舞台重构 → RhythmTrackWidget, StageBackgroundWidget, BattleScreen重写
+  Phase 4: 规则大改 → 蓄力上限/部分消耗/新伤害公式/AI重写/UI重构/规则弹窗
+  Phase 4.1: Bug修复 → MapScreen确认弹窗卡死(Modal.Confirm→标准Modal模式)
+  Phase 4.2: 跟拍重写 → RhythmEngine三状态判定/抢拍漏拍/按钮全程可点
+  Phase 4.3: 模块化 → BattleScreen拆分为5个文件(UIBuilder/UIUpdater/Resolver/Effects+主控)
+  Phase 5.1: 新手教程 → TutorialModal弹窗(首次玩家点"开始比赛"触发)
+             Settings新增hasShownTutorial持久化标记, 双重检测(CareerManager+Settings)
+  Phase 5: 内容大扩展 →
+    - 技艺系统(32种)+乐器系统(26种)+SI引擎(玩家+敌方)
+    - 程序化地图(15层网络图/MapGenerator)
+    - 新屏幕: Shop/Rest/Reward/Event/Codex
+    - 持久化: CareerManager/SaveManager/CodexUnlock/Settings
+    - 种子RNG(SeedManager 5流)
+    - 敌方装备生成(EnemyLoadoutGenerator)
+    - 新控件: MapGraph/PauseMenu/FloatingText/Tooltip/TitleBG
+    - 大量音效素材(25+个sfx)
+    - 事件系统(8种随机事件)
+  Phase 5.3: Debug开发者模式 →
+    - DataOverride非侵入式覆盖引擎(379行)
+    - DebugPanel全屏Modal(1081行, 7个Tab)
+    - Hook: SkillData/InstrumentData/EnemyData(Get+GetRaw)
+    - Hook: MapData(5个查询函数+GetBaseWeights)
+    - Hook: MapGenerator(BaseWeights→GetBaseWeights)
+    - Hook: EventScreen(ApplyEventOverride)
+    - Hook: AudioManager(音量覆盖加载)
+    - 持久化: clientScore "beat_eve_debug"
+    - GM门控: 仅GM可见Debug按钮(TitleScreen)
+  Phase 5.4: DebugPanel全模块可编辑 + Baked持久化完善 →
+    - DebugPanel 8个Tab全部从只读浏览升级为可编辑(1684行)
+    - Skills/Instruments Tab: 接入BuildParamsSliders()滑条编辑params
+    - Enemies Tab: 完整重写, 7基础字段+鸣攻字段+失败率+AI权重4项 全SliderRow
+    - Map Tab: 完整重写, 基础权重5项+难度缩放4段+技艺品质+乐器品质 全SliderRow
+    - Events Tab: 完整重写, minLayer/maxLayer + 每选项goldCost + params数值
+      新增SetEventDeep()处理events的3-4层嵌套override写入
+    - game-memory 5.7节: baked_overrides.lua格式从3模块扩展至12模块完整示例
+    - game-memory 摘要对照表: 补全技艺/乐器/敌人/事件/地图的摘要→bake转换
+  Phase 5.5: 技艺/乐器大平衡v2.5 + BUG修复 →
+    - 12项技艺数值/机制变更(含improvise重做、ghost_style新增)
+    - 14项乐器数值/机制变更(含custom_guitar重做、effects_pedal改禁攻、accordion自动护盾)
+    - 新机制: autoShield(自动护盾), scarMark(电音标记,可叠加,每层+12), fundamentals(基本功系统)
+    - ghost_style+distortion免疫交互(BattleLogic HasGhostStyle双向检查)
+    - SIPreviewCalculator反剧透(合成器固定文字+金/灰色区分)
+    - BUG修复: rest自动护盾/胜利手动返回/新手教程检测/合成器概率偷取44%
+    - BT变量重命名: angerMark→scarMark, enemyDefenseDisabled→enemyAttackDisabled
+  Phase 5.6: BUG修复+数值微调+文档同步 (v2.5.1→v2.5.6) →
+    - 金币双重结算修复(统一至RewardScreen)
+    - 电音标记: boolean→叠加→boolean→最终叠加(每层+5)
+    - 定制电吉他触发条件修正(roundStartHp比较)
+    - 双颈吉他双向x1.5修复
+    - 小怪名字恢复校园主题
+    - 屏幕转场BUG修复(whoosh卡顿+backgroundImage不随opacity淡出)
+    - WillHide生命周期钩子(ScreenManager通用)
+    - relicParam参数名不匹配修复(3处)
+    - GameRun.GetHp→GameRun.Get("hp")崩溃修复
+  Phase 6: V2战斗系统 (BGM驱动节拍) →
+    - 新引擎: RhythmEngineV2 — BGM硬件时钟驱动, JSON节拍图, 固定判定窗口
+    - 新控件: RhythmTrackV2 — 无限滚动律动条, 判定线20%, 粒子/combo系统
+    - 新屏幕: BattleScreenV2 — V2战斗主控, countdown→rhythm→action→resolve循环
+    - 新控件: DevTestModal — Dev测试入口弹窗
+    - 新资源: assets/BeatMaps/BOOM.json — BPM109
+    - 扩展: SIEngine.GetV2Windows() — V2固定判定窗口(±120ms HIT/±50ms PERFECT)
+    - 模块复用: V2复用V1的UIBuilder/UIUpdater/Resolver/Effects/Logic/SI引擎
+  Phase 6.1: V1清理 + 护盾数值回调 →
+    - 删除V1: BattleScreen(1485行), RhythmTrackWidget(871行), RhythmEngine(283行)
+    - 删除: BeatCalibratorScreen(705行) + main.lua移除引用
+    - 护盾相关数值全部回调为v2.5设计文档原始值
+    - 乐器面板改为自动装备(移除装备/舍弃按钮)
+  Phase 6.2: 战斗BGM池系统 →
+    - 9首战斗BGM上传至 assets/audio/
+    - 8份JSON节拍图生成 (BeatMapGenerator工具)
+    - AudioManager: BGM常量+battleBGMPools_分池+GetBattleBGM随机选曲
+    - BattleScreenV2: 从固定BOOM改为按敌人tier选曲
+    - 小怪备用(BPM102)替换小怪2(BPM85)
+    - BUG-19: GetCurrentSegment nil崩溃修复(fallback返回值)
+  Phase 7: 教学战斗系统 + 叙事系统 + UI增强 →
+    - 新文件: battle/TutorialController.lua(610行) — 6步教学状态机
+      (WAIT_FIRST_BEAT→ACTION→CHARGE_DONE→MING→DEFEND→COMPLETE)
+    - 新控件: SpeechBubble(245行), DialogueModal(354行), BattleLogWidget(284行),
+      NavigationOverlay(184行), CareerModal(269行), PerfMonitor(315行)
+    - 新屏幕: TutorialEventScreen(558行) — 教学事件流程
+    - 新数据: ExecutionData(19行), IntroNarrativeData(54行), TutorialDialogues(105行)
+    - 新核心: SaveMigration(41行), Version(80行)
+    - BattleScreenV2 大幅扩展(1445→1918行): 教学战斗集成+叙事系统
+    - 多个屏幕/控件行数增长: EventScreen(934→1111), MapScreen(972→1071),
+      PauseMenu(423→525), UIEditOverlay(850→994), StageBackground(285→353) 等
+    - 文件数: 59→66, 代码总量: 27324→30851行
+  Phase 7.1: inputBlocked 竞态条件修复 (v1.9.2) →
+    - TutorialController 三层防护修复永久死锁(BUG-24)
+    - OnBeforeRound残留清理 + Update消费检测 + else兜底分支
+    - 步骤自动校正(允许玩家自由操作后教程仍能继续)
+  Phase 8: 怪物技艺/乐器全面同步 (v2.7) →
+    - EnemySIEngine: ~14处修改, 数值对齐(accent/tuned_bass/guitar_pick/buildup/
+      tremolo/practice_pad/snare_drum/accordion/adagio/improvise)
+    - EnemySIEngine: 机制同步(fermata改攻击命中回HP, effects_pedal改禁攻击,
+      improvise改3选+autoShield, distortion/french_horn新增护盾惩罚)
+    - EnemySIEngine: 新增实装(triangle每2回合回7HP, metronome分tier回血)
+    - EnemyLoadoutGenerator: 6处修改(ban piano, 节拍修正重构, HP对齐, 新增间接适配)
+    - BattleScreenV2: playerAttackDisabled机制(初始化/重置/4处检查)
+    - BattleResolver: 3处hitEffects从禁防御→禁攻击, 3处fermataHeal
+    - 数值差异从18项→5项(仅剩设计意图差异)
+    - mute_device(断音器)确认已实装: BattleLogic:153直接查EnemySIEngine.HasInstrument,
+      boss可随机到(custom tier), 蓄力不增不扣, 无需额外代码
+
+  发布记录:
+    - 2026-02-16: 首次发布 TapTap (app_id=819105), 生成icon/截图/宣传图
+    - 2026-02-20: 第二次发布 (v1.0.8), 生成测试二维码
+    - 美术资产大量完善: 事件背景8张jpg + 商店/录音房背景 + NPC立绘 全部完成
+    - 大部分场景图从 .png 迁移至 .jpg 格式
+
+================================================================================
+              十二、AI 协作工作流方法论
+================================================================================
+
+  来源:
+  - MisterMyth (TapTap ID:126263913)
+    https://www.taptap.cn/moment/768999027629887411
+  - 狗子 (TapTap ID:101824457) AI协作开发指南 V5.0
+    https://www.taptap.cn/moment/767976359384320804
+  - 吊车尾的圈内人 (TapTap ID:716676486)
+
+【12.1 核心理念】
+
+  协作模式: 你把控方向 → AI大量输出 → 你审核修改 → 完成
+  关键认知: AI记忆是"读取式"的, 重要信息必须写成文档
+
+  成功四要素:
+  1. 完善的文档体系 (让AI每次读取上下文)
+  2. 明确的规范体系 (格式规范+检查清单)
+  3. 分层架构 (复杂任务拆分为独立模块)
+  4. 渐进式开发 (骨架→血肉→细节)
+
+  协作心态:
+  - AI是协作者, 不是纯工具
+  - 好方案需要多轮迭代
+  - 说清楚"哪里不满意", 不要只说"不对"
+  - 迭代是正常的, 不代表之前做错了
+
+【12.2 渐进式开发流程】
+
+  Phase 1: 骨架层 → 确定整体框架和大纲
+  Phase 2: 规范层 → 建立格式规范 + 检查清单
+  Phase 3: 内容层 → 填充具体内容和细节
+  Phase 4: 检查层 → 对照清单检查 + 修正
+
+  任务下达模板:
+    ## 任务: [一句话描述]
+    ### 输入文档: 读取 [文件路径]
+    ### 具体要求: [要求列表]
+    ### 输出: 写入 [目标文件]
+    ### 检查: 参照 [检查清单]
+
+  每个任务流程:
+    读取文档 → 讨论方案 → 执行 → 自检 → 保存 → 更新进度
+
+【12.3 对话技巧 (CRISP原则)】
+
+  C-Context(上下文): 让AI先读取相关文档
+  R-Role(角色): 明确AI扮演什么角色
+  I-Intent(意图): 清楚说明要什么
+  S-Specific(具体): 给出格式和示例
+  P-Persist(持久化): 要求保存到文件
+
+  场景速查:
+    下达任务: "做XXX, 要求1/2/3, 先读取YYY"
+    修改内容: "第X行问题是..., 改为..."
+    检查质量: "按检查清单逐项检查: 1... 2... 3..."
+    继续工作: "继续, 进度: 已完成XXX, 下一步YYY"
+    叫停:     "暂停, 方向有问题, 应该先XXX"
+    给反馈:   "问题: 1.XXX 2.YYY, 请针对修改"
+    确认结论: "确认: 1.XXX 2.YYY, 对吗?"
+    询问建议: "给2-3个方案, 分析优缺点, 推荐哪个?"
+    保存成果: "把结论写入文档, 标注版本号"
+
+【12.4 上下文管理】
+
+  核心问题: AI对话太长会丢失前面的信息
+
+  应对策略:
+  1. 分层存储 - 重要决策立即写入文档
+  2. 及时保存 - 每完成一个阶段就保存
+  3. 重新读取 - 新对话让AI重新读取文档
+  4. 任务拆分 - 复杂任务拆成多个小任务
+
+  检查清单:
+  对话开始: 说明进度 + 让AI读取文档 + 确认理解
+  进行中:   阶段保存 + 决策入文档 + 太长就拆分
+  结束时:   保存成果 + 更新进度 + 标注版本
+
+【12.5 单元调试与验收 (吊车尾的圈内人)】
+
+  完整开发流程:
+    沟通策划 → 形成技术文档 → 开发代码 → 单元调试 → 验收 → 交付
+
+  技术文档阶段确认:
+  - 新增哪些文件、架构设计、技术栈
+  - 用到哪些已有方法、是否经过校验
+  关键: 沟通清楚再写代码
+
+  单元调试 (技术文档阶段就设计好):
+  - 让AI用代码预设方式对单个功能独立测试
+  - 问题在单元级别暴露, 不带到集成阶段
+  - 发现问题直接截图日志给AI
+
+  验收流程 (开发之前就搭建好):
+  - 让AI生成完整验收流程, 具体到每步操作
+  - 明确需要的调试日志和调试工具
+
+【12.6 游戏开发实战技巧 (MisterMyth)】
+
+  调试视角    - 添加全局调试摄像机, 小键盘操控, F2显示参数
+  模块封装    - 高复用功能首次验证后立即封装为独立模块
+  空间参照    - 生成可视化网格辅助精细摆放
+  版本保存    - 每完成一个功能就存档, 方便精准回退
+  风格参考    - 用截图驱动视觉生成
+  资产体系    - 建立父类属性规范 (size/color/collisionRadius)
+  警惕硬编码  - 要求动态计算, 不要 magic number
+                "不要硬编码, 根据boundingBox尺寸动态计算"
+  项目审视    - 定期让AI第三方角度审视项目
+  Skill系统   - 让AI编写Skill封装常用工作流
+  日志规范    - 创建统一日志模块
+  知识储备    - 了解架构概念(场景树/组件/物理/状态机)
+
+【12.7 效率提升】
+
+  低效 → 高效:
+  - 每次从头解释 → 需求写成文档让AI读取
+  - 不保存中间成果 → 每完成一步就保存
+  - 出问题才建规范 → 先建规范再干活
+  - 一个人闷头做 → 让AI参与讨论和检查
+
+  让AI主动发现问题:
+    "完成后如发现矛盾/漏洞/可优化/不确定之处, 请主动提出。"
+
+【12.8 速查清单】
+
+  开始新功能:
+    [ ] 让AI读取相关文档了吗?
+    [ ] 说明了进度和目标?
+    [ ] 功能后续会复用吗? (及时封装)
+    [ ] 涉及新资产类型吗? (定义基类属性)
+
+  进行中:
+    [ ] 发现问题及时叫停?
+    [ ] 反馈说清了"哪里不对"?
+    [ ] AI是否硬编码了某些值?
+
+  结束时:
+    [ ] 对照检查清单检查?
+    [ ] 保存到文档?
+    [ ] 标注版本号?
+
+================================================================================
+  游戏版本: v3.2.0 | 文档版本: v1.9.5 | 更新日期: 2026-03-28
+  变更记录:
+    v1.9.2 - 教学战斗 inputBlocked 竞态条件修复 + 文件结构全面更新
+             Section二: 文件结构全面更新(66文件/30851行), 新增13个文件:
+               battle/TutorialController(610), core/SaveMigration(41)+Version(80),
+               data/ExecutionData(19)+IntroNarrativeData(54)+TutorialDialogues(105),
+               screens/TutorialEventScreen(558),
+               widgets/SpeechBubble(245)+DialogueModal(354)+BattleLogWidget(284)+
+               NavigationOverlay(184)+CareerModal(269)+PerfMonitor(315)
+             Section二: 大量行数更新(BattleScreenV2 1445→1918, BattleResolver 1061→1304,
+               EventScreen 934→1111, MapScreen 972→1071, PauseMenu 423→525 等)
+             Section七: 新增6个控件说明(SpeechBubble/DialogueModal/BattleLogWidget/
+               NavigationOverlay/CareerModal/PerfMonitor)
+             Section九: 新增BUG B0(inputBlocked竞态条件永久死锁, BUG-24)
+             Section九: 行数告警更新(BattleScreenV2升为🚨超标, 新增多个接近阈值文件)
+             Section十: 代码质量行数更新
+             Section十一: 新增Phase 7(教学战斗+叙事+UI增强) + Phase 7.1(竞态修复)
+             docs/版本引用更新: 迭代日志v3.1.0, BUG修复经验v2.2
+    v1.9.1 - 柔板0101交替模式 + 对位50% + 参数名修复(custom_mic/electronic_drums)
+             + DialogueModal泄漏/双重Update修复 + 移动端UI微调(按钮靠左/教程文本框)
+    v1.9.0 - 移动端适配 + PC键位绑定
+             Section二: Settings.lua 156→306行(v2设置迁移/左右手交换/按钮缩放/键位绑定),
+               BattleUIBuilder.lua 880→1208行(3套图标/布局交换/M表缩放刷新),
+               BattleScreenV2.lua 1415→1445行(键盘绑定替代硬编码/前奏动画增强),
+               PauseMenu.lua 258→423行(ScrollView/手机设置面板/PC键位捕获面板)
+             Section七: PauseMenu描述更新(v2新增设置面板)
+             Section十: BattleUIBuilder加入行数告警列表
+             assets: 跟拍图标重命名(左手×3/右手×3/电脑×3), 删除(2)后缀和.meta孤文件
+    v1.8.0 - 战斗BGM池系统 + V1清理 + 文档全量同步
+             Section二: 文件结构全面更新(59文件/27324行), 删除V1文件标记,
+               AudioManager行数220→367, BattleScreenV2行数1038→1415,
+               RhythmEngineV2行数624→821, 新增tools/BeatMapGenerator
+             Section二: assets结构新增9首BGM(audio/)和8个节拍图(BeatMaps/),
+               docs/新增提示词文档+校赛bpm.json, 更新所有文档版本号引用
+             Section五: 屏幕切换更新为8个(battle_v2替代battle, 删除BeatCalibrator)
+             Section六: V2节拍系统新增BGM池系统文档(3池/随机选曲/节拍图生成工具),
+               移除"V2待修复"中BOOM常量问题(已修复), 新增GetCurrentSegment防御说明
+             Section七: 删除V1控件说明, 更新RhythmTrackV2/DevTestModal行数
+             Section九: V2已知bug清理, 音乐节拍同步标记已完成,
+               BattleScreen→BattleScreenV2行数更新
+             Section十: 代码质量行数更新
+             Section十一: 新增Phase 6.1(V1清理)和Phase 6.2(BGM池系统)
+    v1.7.2 - 护盾数值回调+乐器自动装备+校准工具移除
+    v1.7.1 - DebugPanel商店Tab + 手机导航适配 + 继续比赛审查
+             新增: DebugPanel第9个Tab(Shop), DataOverride shopPrices模块
+             新增: LootUtils.ShopDefaults(13项)+GetShopParams(), 商店价格可GM编辑
+             修改: 6屏幕导航按钮触控适配(36→44px on mobile)
+             确认: 继续比赛SaveManager机制无问题
+    v1.7.0 - V2战斗系统实现 (Phase 6)
+             新增文件4个: RhythmEngineV2(624), RhythmTrackV2(732),
+               BattleScreenV2(1038), DevTestModal(349)
+             新资源: assets/BeatMaps/BOOM.json (BPM109, 93小节)
+             修改: main.lua(91→119, 9屏幕注册), SIEngine(1113→1163, +GetV2Windows)
+             文件数: 58→62, 代码总量: 27419→30168行
+             Section六 新增6.2节 V2节拍系统参数
+             Section七 新增 RhythmTrackV2/DevTestModal 控件说明
+             Section十一 新增 Phase 6 开发阶段
+             已知bug: BGM.BOOM常量缺失, comboCount_ miss时未重置
+    v1.6.0 - 文档全量同步(v1.0.8发布后)
+    v1.5.0 - v2.5大平衡调整+BUG修复同步
+             技艺: 31→32种(新增ghost_style幽灵风格), 等级分布更新(进阶10→11, 专精8→7)
+             乐器: 24→26种(新增mute_device/pipe_organ等), 定制5→7, 大量数值/机制重做
+             新机制: autoShield(自动护盾), scarMark(电音标记,可叠加,每层+5), fundamentals(基本功),
+               ghost_style+distortion交互, SIPreviewCalculator反剧透
+             BUG修复: rest自动护盾/胜利手动返回/新手教程检测/合成器概率偷取
+             文件行数更新: 代码总量24417→27419行, 58个文件
+             代码质量: BattleScreen超标(1595), TitleScreen接近(1166), SIEngine接近(1113)
+    v1.4.0 - 合并 game-memory.lua v1.4.0 与 docs 版本
+             保留docs版本6条更新规则, 合并game-memory所有新内容
+             新增章节: 四-1 地图生成规则详解, 四-2 事件系统详解
+             新增章节: 5.6 DataOverride, 5.7 Baked持久化, 5.8 UIEditOverlay
+             新增章节: 十二 AI协作工作流方法论
+             更新文件结构: 24417行代码, 54个文件
+    v1.3.0 - DebugPanel全模块可编辑 + Baked文档完善 (Phase 5.4)
+             扩展: DebugPanel(1684行: Skills/Instruments接入BuildParamsSliders)
+             重写: Enemies Tab(7基础+鸣攻+失败率+AI权重4项, 全SliderRow)
+             重写: Map Tab(基础权重5项+难度4段+技艺品质+乐器品质, 全SliderRow)
+             重写: Events Tab(minLayer/maxLayer+goldCost+params数值, SetEventDeep辅助)
+             扩展: game-memory 5.7节 baked格式从3模块→12模块完整示例+摘要对照表
+    v1.2.0 - UIEditOverlay可视化拖拽+per-entity覆盖+Baked持久化流程
+             新增: widgets/UIEditOverlay.lua(850+行), data/baked_overrides.lua
+             扩展: DataOverride(900+行: ClearCloudAndReloadBaked/GetReadableSummary/复合ID)
+             扩展: DebugPanel(1500+行: 8Tab/复制摘要弹窗/清除云端按钮/UI Tab)
+             扩展: AudioManager.ApplyOverrides()方法, DataOverride回调中自动调用
+             修改: BattleUIBuilder/BattleScreen/EventScreen/MapScreen/ShopScreen/TitleScreen
+               (所有屏幕接入UIEditOverlay, GetProp读取覆盖值, CreateEditButton)
+             新增game-memory章节: 5.7 Baked持久化流程, 5.8 UIEditOverlay扩展指引
+    v1.1.0 - 新增Debug开发者模式(Phase 5.3)
+             DataOverride覆盖引擎+DebugPanel(7Tab)+全数据模块Hook
+             新文件: core/DataOverride.lua(379), widgets/DebugPanel.lua(1081)
+             修改: main.lua, ScreenManager, AudioManager, TitleScreen,
+               SkillData, InstrumentData, EnemyData, MapData, MapGenerator, EventScreen
+             新增clientScore key: beat_eve_debug
+             TitleScreen 969行(已从1487优化)
+    v1.0.1 - 新增新手教程弹窗(TutorialModal), Settings教程标记,
+             TitleScreen首次玩家检测逻辑
+    v1.0.0 - 全面重写, 反映Phase 5完成后的完整项目状态
+             新增: 32技艺+26乐器+8事件+6屏幕+程序化地图+持久化+种子RNG
+             文件数17→47, 代码行数~4000→19648
+    v0.13.9 - Phase 5.2 BUG修复与性能优化
+    v0.13.8 - 手机默认UI缩放130% + 边缘安全边距
+    v0.13.7 - 文字分行修复 + 手机/平板UI适配 + 首次横屏提醒
+    v0.13.6 - 轮指BUG真正修复 + 共鸣确认关闭
+    v0.13.5 - 文档全面审计与修正
+    v0.13.4 - Phase 15 技艺修复+过渡特效+C7音效集成
+    v0.13.3 - 敌方间接调整4项 + 玩家定制架子鼓局外成长
+    v0.13.2 - 节拍链改版(攻防分离)
+
+  记忆文档版本历史:
+    v1.9.7 - 5项修改: 圆号(chargeCapBonus+1→+2,shieldPenalty-9→-4),
+             绝响(鸣→奏触发), 技能按钮按压弹回+灰色禁用遮罩,
+             装备图标框UI重构(敌方+玩家两行图标面板), UIEditOverlay新增player_loadout
+    v1.9.5 - 代码拆分+资源清理: DebugPanel(1755→526+10模块), BattleUIBuilder(1301→1009+BattlePauseModal),
+             41个孤立.meta清理, 文件结构更新(66→79文件, 30851→31391行)
+    v1.9.4 - mute_device(断音器)怪物版确认已实装, Phase 8补充记录
+    v1.9.3 - Phase 8 怪物全面同步: EnemySIEngine/EnemyLoadoutGenerator/
+             BattleScreenV2/BattleResolver 四文件修改, 行数更新
+================================================================================
+================================================================================
+  子文档版本: v1.0.0 | 拆分自主文档 v1.9.7 | 拆分日期: 2026-02-25
+================================================================================

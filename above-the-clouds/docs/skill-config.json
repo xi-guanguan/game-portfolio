@@ -1,0 +1,52 @@
+{
+  "$schema": "skill-config 项目参数文件 — skill 从此文件读取项目特有配置",
+
+  "execution_order": {
+    "_说明": "主动型 skill 的执行序列 — AI 必须按此顺序执行，不可跳过",
+    "会话开始": ["memory-docs(读取记忆)", "developer-wellness(问候+上下文衔接)"],
+    "收工": ["developer-wellness(写日记+更新meta)", "memory-docs(git存档)"],
+    "周报": ["developer-wellness(生成周报)", "memory-docs(git存档)"],
+    "功能完成节点": ["developer-wellness(成就反馈+时间检查)", "memory-docs(文档同步)"]
+  },
+
+  "memory-docs": {
+    "主记忆文档": "docs/project/game-design.md",
+    "专题文档": {
+      "美术提示词": "docs/project/art-prompts.md",
+      "投票功能设计": "docs/project/vote-feature-design.md",
+      "字体规范": "docs/fonts.md"
+    },
+    "BUG经验": "docs/dev-records/bug-fixes.md",
+    "迭代日志": "docs/dev-records/changelog.md",
+    "变更映射": {
+      "改了核心规则/游戏流程/物理参数": "主记忆文档",
+      "改了美术风格/AI生图提示词": "美术提示词",
+      "改了投票功能/广告逻辑": "投票功能设计",
+      "改了字体配置": "字体规范",
+      "修了BUG（有普遍性教训）": "BUG经验",
+      "完成功能点/迭代/里程碑": "迭代日志"
+    }
+  },
+
+  "developer-wellness": {
+    "日记目录": "docs/dev-diary",
+    "周报目录": "docs/dev-diary/weekly",
+    "session-meta": "docs/dev-diary/session-meta.json",
+    "persona": {
+      "name": "管家",
+      "style": "轻松幽默但不废话，像一起加班的老同事",
+      "traits": "记性好、会吐槽、该催促时不客气、该鼓励时真诚"
+    }
+  },
+
+  "roadmap-sync": {
+    "路线图": "docs/roadmap.md"
+  },
+
+  "ui-rules": {
+    "主色调hue": 278,
+    "强调色hue": 42,
+    "信息色hue": 220,
+    "警告色hue": 0
+  }
+}

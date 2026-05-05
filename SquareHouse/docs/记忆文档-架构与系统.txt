@@ -1,0 +1,533 @@
+# 方格屋 — 架构与系统
+
+## 文件结构
+```
+/workspace/
+├── scripts/              # 游戏代码（AI 主战场）
+│   ├── main.lua          # 入口 + 状态机 + UI（~850行）
+│   ├── config.lua         # 章节配置 + 叙事文本 + 美术资源路径（~500行，严格对应 docs/剧情/）
+│   ├── grid.lua           # 舒尔特方格核心逻辑（支持 classic/reverse/keyword/poetry + 非正方形）
+│   ├── grid_transition.lua # 御用转场（3×4网格随机翻转，全局复用）
+│   └── effects.lua        # 视觉特效（闪烁/粒子）
+├── assets/               # 游戏资源
+│   ├── ui/               # UI 素材库（68个，CC0/Free）
+│   │   ├── panels/       # 面板背景框（15个）
+│   │   ├── buttons/      # 按钮（23个，含三态）
+│   │   ├── bars/         # 进度条/滑块（9个）
+│   │   ├── arrows/       # 箭头导航（6个）
+│   │   ├── icons/        # 图标（9个）
+│   │   ├── sounds/       # UI 音效（6个 .ogg）
+│   │   └── fonts/        # 字体库（4个，OFL 免费商用）
+│   └── image/
+│       ├── bg_grid_house_*.png            # 方格屋背景（第一人称桌台视角）
+│       ├── fg_desk_surface_*.png          # 近景桌面前景（透明底）
+│       ├── portrait_zhang_jingshan_*.png  # 张敬山立绘（78岁·阿尔茨海默）
+│       ├── portrait_lin_xiaobei_*.png     # 林小北立绘（10岁·ADHD）
+│       └── portrait_su_wan_*.png          # 苏晚立绘（21岁·抑郁症）
+├── docs/                 # 项目文档（记忆/设计/记录）
+├── project-skills/       # 项目级 Skill（20个，平台自动注册）
+├── CLAUDE.md             # 智能体准则（始终生效）
+├── engine-docs/          # 引擎文档（只读，需要时查阅）
+├── examples/             # 示例代码（只读，需要时参考）
+├── templates/            # 脚手架（只读，新建时使用）
+└── urhox-libs/           # 引擎库（只读，了解 API 用法）
+```
+
+## 模块架构（7文件）
+| 文件 | 职责 | 行数 |
+|------|------|------|
+| main.lua | 状态机路由 + 8个UI界面(+HUB/FreePlay) + 帧更新 + 暂停菜单/存读档UI + 音频系统 | ~3511 |
+| config.lua | 三章完整配置（疗程/叙事/方格模式/美术路径/clickResponses），严格对应 docs/剧情/ | ~500 |
+| prologue_video.lua | 序幕视频 v6（桌面端+手机端统一视频模式，AsyncLoad+swap预加载架构，A段/B段均支持外部预加载播放器，crossfade切换，长按跳过） | ~1100 |
+| grid.lua | 舒尔特方格（classic/reverse/keyword/poetry + 非正方形 rows×cols） | ~250 |
+| grid_transition.lua | 御用转场 — 3×4网格随机翻转（白→黑→游戏画面），独立NanoVG context | ~190 |
+| effects.lua | NanoVG粒子渲染（金色星芒/绿色对勾/暖光/涟漪/完成星雨）+ 震动 + 4种缓动 | ~440 |
+| save_system.lua | 存档系统（云端+本地双保险，1自动+6手动槽） | ~500 |
+
+## 模块依赖
+```
+main.lua
+├── config.lua       （配置数据）
+├── prologue_video.lua（序幕视频/幻灯片，chapter.id==0 时激活，移动端自动切幻灯片模式）
+├── grid.lua         （方格逻辑 + UI 生成）
+├── effects.lua      （视觉特效）
+├── save_system.lua  （存档系统）
+└── urhox-libs/UI   （UI 组件库）
+```
+
+## 音频系统（v0.9.0）
+main.lua 内置音频管理，4个核心函数：
+- `InitAudio()` — 创建 audioNode_/bgmSource_，预加载所有音效
+- `PlaySFX(key, gain)` — 播放一次性音效（自动 REMOVE_COMPONENT）
+- `PlayBGM(key)` — 切换背景音乐（循环播放，自动去重）
+- `StopBGM()` — 停止背景音乐
+
+BGM 映射（4首，同系列钢琴曲风格保持主旋律一致）：
+| key | 文件 | 场景 |
+|-----|------|------|
+| title | bgm_main_theme.ogg | 标题/序章/结局 |
+| chapter1 | bgm_ch1_fading_memories.ogg | 第一章·阿尔茨海默 |
+| chapter2 | bgm_ch2_bouncing_light.ogg | 第二章·ADHD |
+| chapter3 | bgm_ch3_gray_to_color.ogg | 第三章·抑郁症 |
+
+SFX 映射（9种）：
+grid_tap, correct, wrong, combo, complete, page_turn, fail_gentle, chapter_transition, ui_click
+
+自动触发点：
+- SetState() → BGM 随状态/章节切换
+- HandleCellClick() → correct/combo/wrong/complete
+- AdvanceStoryLine() → page_turn/complete
+- ShowFailMessage() → fail_gentle
+- 所有 UI 按钮 onClick → ui_click
+
+## 技术选型
+- 引擎：UrhoX（基于 Urho3D 1.8）
+- 脚本：Lua 5.4
+- UI 系统：urhox-libs/UI（Yoga Flexbox + NanoVG）
+- 2D 绘图：NanoVG（必须用 NanoVGRender 事件）
+- 物理：Box2D（2D）或 Bullet（3D）
+
+## Skill 系统说明
+20 个 project-skills 已安装在 `/workspace/project-skills/`。
+详见 CLAUDE.md §零.1 和 docs/嗒啦啦怎么录入skill.md。
+
+### 曾经踩过的坑（2026-03-28）
+**问题**：新项目 CLAUDE.md 没有列出 project-skills 完整目录树，导致新会话 AI 不知道有哪些 skill，只报告 3 个"内置 skill"。
+**原因**：错误地认为"平台会自动扫描并注册"就不需要在 CLAUDE.md 里列出。实际上 CLAUDE.md 必须包含完整的 skill 目录树（名称+用途），新会话 AI 才能正确识别和报告所有 skill。
+**解决**：CLAUDE.md §零.1 加入完整的 `project-skills/` 目录树，每个 skill 带一行用途说明。
+
+## 对话界面（方格屋视角 · v0.6.1）
+构图逻辑：玩家=照护师白方亭，坐在方格屋桌台后方（第一人称），来访者在视野中央。
+和逆转裁判一样——玩家看不到自己，只看到对面的人。
+
+分层景深叠加（绝对定位 + zIndex）— v0.8.2 分层构造：
+- 层0：方格屋空背景（cover 铺满，无方格挂图的纯房间）
+- 层1：半透明暗色遮罩（增加景深感）
+- 层2：方格挂图道具（墙上，独立可控：高亮/发光/章节变化）
+- 层3：来访者立绘（水平居中，contain，zIndex 3）
+- 层4：近景桌面前景（底部，cover，zIndex 4，透明底）
+- 层5：章节色彩叠加（代码绘制 rgba 半透明色）
+- 层10：底部对话框（角色名色块 + 打字机文本，zIndex 10）
+
+**分层构造方案**（详见 docs/美术/方格屋分层构造方案.md）：
+- 完整背景 → edit_image 擦除挂图 → 空背景
+- 方格挂图单独生成（透明底） → 可做动画/交互
+- 桌面前景整体一层（透明底），含保温杯/钢笔/茶杯/方格卡纸
+
+**已生成素材**（2026-03-28）：
+| 文件 | 尺寸 | 用途 |
+|------|------|------|
+| bg_grid_house_20260328161017.png | 768×1376 | 完整方格屋背景（参考图） |
+| edited_bg_grid_house_empty_20260328161720.png | 768×1376 | 空背景（无挂图） |
+| prop_schulte_poster_20260328161756.png | 256×256 | 方格挂图（透明底） |
+| fg_desk_surface_20260328161047.png | 1080×725 | 桌面前景（透明底） |
+
+**美术资源是章节级别**（不是疗程 session 级别）：同一章所有疗程（S1/S2/S3…/终幕）共享同一套美术（bg/poster/desk/portrait），在 config.lua 的 `chapter.art` 字段配置：
+```lua
+art = {
+    bg = "image/edited_bg_grid_house_empty_xxx.png",  -- 空背景（无挂图）
+    poster = "image/prop_schulte_poster_xxx.png",     -- 方格挂图（独立层）
+    desk = "image/fg_desk_surface_xxx.png",           -- 近景桌面
+    portrait = "image/portrait_xxx.png",              -- 来访者立绘（居中）
+}
+```
+
+## 屏幕方向与布局策略（v0.6.2+）
+- **竖屏（Portrait, 9:16）** — 本游戏为竖屏游戏，所有 UI/立绘/方格/对话框均竖屏优先设计
+- **设计基准**：1080×1920（FitWidth 适配，高度随屏幕缩放）
+- **安全区**：顶部 48px（状态栏+刘海），底部 34px（Home Indicator）
+- **TapTap 安全区**：右上角 300×500 像素为平台按钮区域，禁止放置可点击按钮
+- **对标产品**：光与夜之恋、未定事件簿、恋与制作人（乙游竖屏布局策略）
+- **拇指操作区**：主要交互（对话推进/选项）置于底部 1/3 绿区
+- **详细规范**：`docs/UI设计/对话场景布局规范.txt`
+
+## UI 素材体系（v0.6.2+）
+
+### 目录结构
+```
+assets/ui/
+├── panels/    — 面板/背景框（15个）
+├── buttons/   — 按钮（23个，含 Normal/Hover/Disabled 三态）
+├── bars/      — 进度条/滑块（9个）
+├── arrows/    — 箭头导航（6个）
+├── icons/     — 图标（勾选/星星/叉号，9个）
+└── sounds/    — UI 音效（click/tap/switch，6个 .ogg）
+```
+总计 68 个素材文件 + 4 个字体文件，344K + 29MB。
+
+### 素材来源与许可
+| 来源 | 许可 | 用途 |
+|------|------|------|
+| Kenney UI Pack (Yellow/Grey) | CC0 | 基础按钮、箭头、图标、滑块、音效 |
+| White Interface Kit Color 4 | CC0 | 暖米白面板（接近游戏 bg 色 rgb(245,240,230)） |
+| UI Casual Free 5 (Yellow) | Free | 暖橙质感按钮和面板（木质暖色风格） |
+| 寒蝉半圆体 ChillRoundGothic | OFL 1.1 | 圆润治愈正文+加粗（2字重） |
+| 荆南麦圆体 KNMaiyuan | OFL 1.1 | 手写可爱风特殊场景 |
+| 得意黑 Smiley Sans | OFL 1.1 | 标题冲击力字体（8°斜体） |
+
+### 命名规范
+- `btn_` 按钮 / `panel_` 面板 / `bar_` 进度条 / `slider_` 滑块 / `arrow_` 箭头
+- `icon_` / `check_` / `star_` 图标
+- `sfx_` 音效
+- 颜色后缀：`_yellow` 主色 / `_grey` 禁用态 / `_warm` 暖白
+- 状态后缀：`_hover` 悬停 / `_disabled` 禁用 / `_flat` 扁平 / `_gradient` 渐变
+
+### 色彩对照（已全量暖化，62/62=100%覆盖）
+| 素材色系 | 调整前 | 调整后 | 说明 |
+|---------|-------|-------|------|
+| Kenney Yellow 按钮/箭头/图标 | #F9C80B 纯黄 | ≈(227,174,35) 琥珀 | PIL 程序化微调 |
+| Kenney Grey 按钮/图标/滑块 | #D3D5E0 冷蓝灰 | ≈(207,203,195) 暖米灰 | PIL 程序化微调 |
+| Casual Yellow Panel | #895832 | 不变 | 已是暖色调 |
+| Casual Yellow Button | #E09A60 | 不变 | 已是暖色调 |
+| White Kit / Warm Panel | #FDF6EE | 不变 | 已是暖色调 |
+
+### UI 渲染方式（v0.9.3，9-slice 素材 + 程序化混合）
+**设计历程**：
+- v0.6.5 Kenney/Casual 纹理九宫格 → 木质/卡通风严重不匹配
+- v0.6.6 全面程序化渲染（backgroundColor/borderRadius/boxShadow）
+- v0.9.3 AI 生成治愈水彩风 9-slice 素材，对话框+名牌替换为图片，按钮/面板保留程序化
+
+**9-slice 素材**（`assets/image/ui/`，AI 生成，治愈水彩风）：
+| 文件 | 尺寸 | slice(T,R,B,L) | 用途 |
+|------|------|----------------|------|
+| ui_dialog_box.png | 512×286 | 42,50,42,50 | 对话文本框 |
+| ui_name_tag.png | 256×109 | 35,62,37,63 | 说话人名牌 |
+| ui_panel_warm.png | 512×512 | 52,52,44,52 | 通用面板（备用） |
+| ui_button_soft.png | 512×217 | 60,83,61,86 | 柔和按钮（备用） |
+| ui_choice_button.png | 512×217 | 63,85,64,85 | 选择支按钮（备用） |
+
+配置集中在 `Config.UI_ASSETS`（config.lua），代码中引用：
+```lua
+backgroundImage = Config.UI_ASSETS.dialogBox.image,
+backgroundFit = "sliced",
+backgroundSlice = Config.UI_ASSETS.dialogBox.slice,
+```
+
+**当前各界面渲染方式**：
+| 界面 | 背景 | 按钮 | 其他 |
+|------|------|------|------|
+| 标题页 Title | pageBgLight 渐变 | btnPrimary 金色渐变+阴影 | — |
+| 对话 Story | — | — | **dialogBox 9-slice 素材** + **nameTag 9-slice 素材** |
+| 游戏中 Playing | — | — | 进度条=安静细条4px（章节主题色） |
+| 章节结尾 ChapterEnd | pageBgDark 渐变 | btnPrimary | — |
+| 制作人员 Credits | pageBgDark 渐变 | — | — |
+
+**设计系统 Config.UI**（定义在 config.lua）：
+- `pageBgLight`：奶油白→暖杏渐变（标题/章节选择/过关）
+- `pageBgDark`：深暖棕→近黑渐变（章节结尾/制作人员）
+- `btnPrimary`：柔暖金渐变 + 柔和阴影 + 圆角14 + 白字
+- `btnSecondary`：半透明白底 + 暖灰边框 + 圆角12 + 深色字
+- `card`：半透明白 + 柔和阴影 + 圆角16（浅色页面上的卡片）
+- `cardDark`：低透明白 + 阴影（深色页面/弹窗上的卡片）
+- `dialogBox`：深色半透明 + 圆角18 + 上方阴影
+
+**保留的纹理引用**（仅游戏美术素材，非 UI 框架）：
+- 方格屋背景 bgImage（cover 铺满）
+- 来访者立绘 portrait（contain 居中）
+- 近景桌面 deskImage（cover 底部前景）
+
+```lua
+-- 音效引用
+local clickSound = cache:GetResource("Sound", "ui/sounds/sfx_click_a.ogg")
+```
+
+### 字体体系
+```
+assets/ui/fonts/
+├── chill_round_regular.otf   # 寒蝉半圆体 Regular — 主正文（9.0MB）
+├── chill_round_bold.otf      # 寒蝉半圆体 Bold — 按钮/强调（9.2MB）
+├── kn_maiyuan_regular.ttf    # 荆南麦圆体 — 手写可爱风（7.7MB）
+└── smiley_sans_oblique.ttf   # 得意黑 — 标题大字（2.6MB）
+```
+
+**字体分工**:
+| 用途 | 字体 |
+|------|------|
+| 正文/对话 | chill_round_regular |
+| 按钮/强调 | chill_round_bold |
+| 标题/章节名 | smiley_sans_oblique |
+| 可爱/手写场景 | kn_maiyuan_regular |
+
+**在代码中使用**:
+```lua
+-- nvgCreateFont 初始化（Start 中只调一次）
+fontBody = nvgCreateFont(vg, "body", "ui/fonts/chill_round_regular.otf")
+fontBold = nvgCreateFont(vg, "bold", "ui/fonts/chill_round_bold.otf")
+fontTitle = nvgCreateFont(vg, "title", "ui/fonts/smiley_sans_oblique.ttf")
+fontCute = nvgCreateFont(vg, "cute", "ui/fonts/kn_maiyuan_regular.ttf")
+
+-- UI 库字体注册（已在 main.lua InitUI 中接入）
+UI.Init({
+    fonts = {
+        { family = "sans", weights = {    -- 默认字体族
+            normal = "ui/fonts/chill_round_regular.otf",
+            bold = "ui/fonts/chill_round_bold.otf",
+        }},
+        { family = "title", weights = {
+            normal = "ui/fonts/smiley_sans_oblique.ttf",
+        }},
+    },
+})
+
+-- UI 控件中使用 fontFamily/fontWeight
+UI.Label { text = "大标题", fontFamily = "title", fontSize = 36 }     -- 得意黑
+UI.Label { text = "正文", fontSize = 15 }                             -- 默认 sans（寒蝉Regular）
+UI.Label { text = "强调", fontWeight = "bold", fontSize = 14 }       -- 寒蝉Bold
+UI.Label { text = "温暖文案", fontFamily = "cute", fontSize = 13 }   -- 荆南麦圆体
+```
+
+**已应用位置**:
+| 页面 | 元素 | fontFamily | fontWeight |
+|------|------|-----------|-----------|
+| 标题页 | 游戏名 | title | — |
+| 章节选择 | "选择章节"、章节卡片标题 | title | — |
+| 叙事对话 | 角色名标签 | — | bold |
+| 游戏中 | 目标提示、combo 标签 | — | bold |
+| 失败页 | 失败消息 | title | — |
+| 过关页 | "训练完成" | title | — |
+| 章节结尾 | 章节名 | title | — |
+| 制作人员 | "感谢游玩"、游戏名 | title | — |
+| 制作人员 | "谢谢你，记住了他们" | cute | — |
+| 其余文本 | 对话/正文/小字 | sans（默认） | normal（默认） |
+
+## 核心定位：视觉小说
+
+**本游戏是视觉小说，不是小游戏。** 主场景始终是方格屋。
+
+设计原则：
+- 故事自动线性流转，首次游玩没有章节选择
+- 主视觉锚点是方格屋（那间小屋子、桌面、来访者），不是抽象菜单
+- 方格是独立的游戏环节（有自己的界面和玩法深度），但进入方式是叙事驱动的
+- 过渡方式：方格屋对话 →（动画过渡）→ 方格玩法界面 →（做完）→ 回到方格屋对话
+- 不通过选关菜单进入，而是"对话着对话着就进去了"
+- HUD 极简：不显示目标数字、不显示 COMBO 文字，进度条安静融入
+- 游戏反馈用视觉语言（色彩、光影、氛围变化），不用文字计数器
+- 参考：逆转裁判（法庭辩论是独立环节但从剧情自然进入）、Florence
+
+架构现状（v0.7.0 已完成）：
+- ✅ 去掉 CHAPTER_SELECT 状态（首次流程线性推进）
+- ✅ 去掉 LEVEL_CLEAR 结算屏（方格完成 → storyAfter → AdvanceToNext 自动推进）
+- ✅ HUD 极简化：去掉"请点击: XX"、去掉"COMBO ×N"、进度条改为安静细条（4px，无文字标签）
+- 待做：STORY → PLAYING 之间加过渡动画（方格从桌面浮现等）
+- 待做：章节选择只在通关后的"回访模式"出现
+
+## 设计决策备忘（待实现）
+
+### 章节结构：线性推进
+- 决策：一次打完一个角色的全部疗程，再进下一个角色（不穿插）
+- 理由：短篇情感游戏需要连续沉浸才能建立共情（参考 Florence），三条故事线平行不交叉，穿插反而打断情感积累
+- 节奏优化靠机制差异化（正序/倒序/关键词 + 各章特殊机制）而非结构交替
+
+### 天数管理系统（保留）
+- 每次疗程 = 来访者来方格屋一天
+- 14 天总进度：序章 2 天 + Ch1 6 天 + Ch2 4 天 + Ch3 4 天（含终幕）
+- 天与天之间有过渡画面（日期+天气+一句话心情）
+- 营造"日复一日经营方格屋"的生活感
+
+### 游戏中 HUD 简化（✅ v0.7.0 已实现）
+- ✅ 去掉"请点击: XX"目标提示
+- ✅ 进度条改为安静细条（4px、章节主题色、无文字标签），低于30%变柔和暖红
+- ✅ 去掉"COMBO ×N"文字（combo 机制保留：暂停流失，但无文字提示）
+- ✅ 顶栏只保留疗程标识（居中）
+
+### 首次流程：线性自动推进（✅ v0.7.0 已实现）
+- ✅ 首次游玩"开始游戏"直接进第一章第一疗程
+- ✅ 疗程间自动推进：storyAfter → AdvanceToNext → 下一疗程/终幕/章节结尾
+- ✅ 章节结尾"下一章"直接进入下一章 STORY（不经过选关）
+- 待做：章节之间用天数过渡画面衔接
+
+### 回忆模式 = 电话回访治疗（保留）
+- 通关后解锁"回忆模式"，可重玩任意章节疗程
+- 叙事包装：电话联系来访者做回访治疗
+- 此时章节选择才有意义
+
+### 副玩法系统（保留，不急）
+- 自由练习模式：方格屋"日常"时段，玩家可自由玩各种舒尔特方格（正序/倒序/关键词）
+- 排行榜：接入云变量，不同方格类型各一个榜
+- 引导机制：日常内容引导玩家"开工接客"（进入主线疗程）
+- 定位：副玩法为主线服务，不喧宾夺主
+
+## 方格类型系统（v0.8.0 新增 poetry）
+| gridType | 说明 | 使用章节 |
+|----------|------|---------|
+| classic | 数字正序 1→N² | Ch1 S1-S3, S5; Ch2 S1-S3 |
+| reverse | 数字倒序 N²→1 | Ch1 S4 |
+| keyword | 关键词（自定义文字，任意点击顺序） | Ch1 终幕（黑板/粉笔/教室…） |
+| poetry | 古诗词单字（按原诗顺序点击） | Ch3 全部（静夜思/望月怀远/纳兰/陆游） |
+
+**非正方形方格**：gridRows × gridCols（如 Ch3 S2 = 4×5 = 20 字望月怀远）
+
+**终幕 clickResponses**：终幕方格每点击一个关键词/诗字，底部显示对应的记忆文本（Ch1 终幕 9 个关键词回忆、Ch3 终幕 16 个诗字色彩描述）
+
+## 各章特殊机制汇总
+| 章节 | 疗程 | specialMechanic | 说明 |
+|------|------|----------------|------|
+| Ch1 S3 | 起雾了 | flicker | 随机格子闪烁消失 |
+| Ch2 S1 | 坐不住 | distractor | 干扰元素 |
+| Ch2 S2 | 跑掉的数字 | dynamicSwap | 每次正确后随机两格交换 |
+| Ch2 S3 | 不是你的错 | wobbleSpread | 字体晃动+扩散 |
+| Ch2 终幕 | 终于安静了 | distractorFade | 干扰物随点击逐个静止 |
+| Ch3 S1 | 灰蒙蒙 | lowContrast | 低对比度（已实现） |
+| Ch3 S2 | 读不出味道 | colorFade | 文字逐渐褪色 |
+| Ch3 S3 | 说出来 | blindPlay | 展示5秒后隐藏 |
+| Ch3 终幕 | 找回颜色 | colorRestore | 每点一字画面恢复一份色彩 |
+
+v0.8.2 全部实现完毕。各机制均在 main.lua 中有独立函数：
+- distractor/distractorFade → InitDistractors() + UpdateDistractors() + FadeOneDistractor()
+- dynamicSwap → PerformDynamicSwap()（正确点击后随机两格交换+动画）
+- wobbleSpread → UpdateWobble()（2%概率/帧随机格子晃动）
+- colorFade → UpdateColorFade()（~33s 渐褪文字颜色至近白）
+- blindPlay → UpdateBlindPlay()（5s 倒计时后翻面为"？"）+ BlindPlayRevealCell/FlashCell
+- colorRestore → ApplyColorRestoreToGrid()（逐次点击恢复灰→彩色）
+
+## 对话系统：ADV 模式（v0.8.1）
+**从"全文一次性显示"改为视觉小说标准 ADV 模式**（参考逆转裁判/Ren'Py/DDLC）。
+
+核心行为：
+- **一次一行**：每次只显示一行文本，打字机逐字输出
+- **点击推进**：打字中点击 → 跳过动画显示完整行；行完成后点击 → 下一行
+- **键盘支持**：空格/回车与点击对话框行为一致
+- **说话人标签**：动态切换——「开头的行显示角色名（章节主题色），其余显示"旁白"（暗色）
+- **CTC 提示**：行间显示 ▼，最后一行显示"点击继续 ▶"
+
+关键函数（main.lua）：
+| 函数 | 职责 |
+|------|------|
+| `GetLineSpeaker(line, char)` | 「开头 → 角色台词；否则 → 旁白 |
+| `StartCurrentLine()` | 重置打字机 + 更新说话人标签颜色/名字 |
+| `UpdateTypewriter(dt)` | 只打当前一行（不是全部） |
+| `HandleStoryClick()` | 点击调度：打字中→跳过，完成→推进 |
+| `SkipTypewriter()` | 显示当前行完整文本 |
+| `AdvanceStoryLine()` | 下一行或触发 OnStoryComplete |
+
+已移除的旧机制：`typewriterCallback_` 全局变量（被 AdvanceStoryLine 流程替代）
+
+## 当前状态
+v0.9.11 — HUB 据点系统 + 自由练习 + 排行榜：
+
+### 状态机（8 个状态）
+```
+DISCLAIMER → TITLE → HUB → STORY → PLAYING → CHAPTER_END → CREDITS
+                      ↓
+                  FREE_PLAY
+```
+- HUB：方格屋内景据点（接客/自由练习/通关回访）
+- FREE_PLAY：5×5 经典方格计时 + 排行榜
+
+### HUB 据点系统（v0.9.11 新增）
+| 函数 | 职责 |
+|------|------|
+| BuildHubUI() | 据点页面：5层分层(bg→overlay→道具→桌面前景→UI)+环境叙事道具(保温杯rotate=180/合照/卡纸)+接客/回访 |
+| CalculateHubDay() | 计算当前天数（已完成疗程总数+1） |
+| CheckAllChaptersComplete() | 检查所有章节是否已完成 |
+| StartRandomRevisit() | 随机选旧患者对话+旧关卡，临时覆盖 storyBefore/After |
+| RestoreRevisitStories() | 恢复被回访覆盖的原始 story 数据 |
+
+### 自由练习系统（v0.9.11 新增）
+| 函数 | 职责 |
+|------|------|
+| BuildFreePlayUI() | 自由练习页面：5×5方格+计时器+排行榜+返回按钮 |
+| OnFreePlayCellClick(idx) | 处理点击：正确(绿色推进)/错误(红色闪烁) |
+| UpdateFreePlay(dt) | 帧更新计时器显示 |
+| SubmitFreePlayScore() | 读取当前最佳→比较→提交更低分数 |
+| LoadLeaderboard() | 从 clientCloud 获取 top10 + GetUserNickname 查昵称 |
+| RenderLeaderboard(entries) | 渲染排行榜条目到 UI 容器 |
+
+### 流程变化（v0.9.11）
+- 新游戏 → HUB（不再直接进 STORY）
+- 读档恢复 → HUB
+- 疗程完成(storyAfter) → HUB（不再自动推进下一疗程）
+- 终幕 → CHAPTER_END → HUB 或 CREDITS
+- CREDITS → HUB（不再回 TITLE）
+- 通关后 HUB：无新客人，可自由练习+随机回访
+
+### 排行榜技术细节
+- clientCloud key: "best_time_ms"（整数毫秒，升序=越小越好）
+- GetRankList(key, 0, 10, true) 获取 top10
+- GetUserNickname({ userIds }) 批量查 TapTap 昵称
+- 当前用户高亮显示（clientCloud.userId 匹配）
+
+已完成功能清单（完整）：
+- 三章完整配置 + 4种方格类型 + 7个特殊机制
+- ADV 对话系统 + 认知流失进度条
+- 序章视频播放系统 + 存档系统 + 音频系统
+- HUB 据点 + 自由练习 + 排行榜 + 通关回访
+- UI 素材库 68 个 + 4 字体
+
+## 存档系统（v0.9.0 新增）
+
+### 架构：云端权威 + 本地缓存双保险
+- **云端**：clientCloud API（BatchSet/BatchGet），绑定 TapTap ID
+- **本地**：File API 写 JSON 文件（WASM 刷新丢失，仅作运行时缓存）
+- **策略**：读取时云端优先、本地兜底；写入时先本地（同步快）再云端（异步）
+
+### 存档槽位：1 自动 + 6 手动
+| 槽位 | 云端 key | 本地文件 | 特性 |
+|------|---------|---------|------|
+| auto | save_auto | save_auto.json | 系统自动写，玩家只读不写 |
+| 1~6 | save_1~save_6 | save_1.json~save_6.json | 玩家手动存/读/删 |
+| meta | save_meta | save_meta.json | 所有槽位摘要（快速展示） |
+
+### 自动存档触发点（A1~A8）
+- 进入每段叙事（BuildStoryUI）
+- 每读 5 行对话（AdvanceStoryLine）
+- 进入方格阶段（OnStoryComplete before→playing）
+- 推进到下一疗程/终幕（AdvanceToNext）
+- 章节完成（MarkChapterCompleted）
+- 进入新章节（BuildChapterEndUI 下一章按钮）
+- 60 秒定时自动存档
+- 返回标题时立即存档
+
+### 存档数据结构（短键名节省空间）
+```
+v=版本, ch=章节, ss=疗程, fi=终幕, sp=阶段(before/after/playing),
+sl=对话行号, pt=总游戏时长, cc=已完成章节, sr=疗程成绩, sa=存档时间, ca=创建时间
+```
+单条存档约 200~500 字节（远低于 10KB 云端限制）。
+
+### 暂停菜单与存读档 UI（main.lua 尾部）
+- 左上角 ≡ 菜单按钮（STORY/PLAYING 状态可见，zIndex=50）
+- 暂停菜单覆盖层（zIndex=100）：继续/存档/读档/返回标题
+- 存读档界面覆盖层（zIndex=110）：7 个槽位卡片，显示章节名/疗程名/阶段/时间
+- ESC 键层级关闭：存读档→暂停→打开暂停
+
+### 标题页改动
+- 有存档时显示"继续游戏"（主按钮）+ "新游戏"（次按钮）
+- 无存档时只显示"开始游戏"
+- "继续游戏"调用 RestoreFromSave() 从 auto 槽恢复进度
+
+### save_system.lua 主要 API
+| API | 用途 |
+|-----|------|
+| Init(onReady) | 异步初始化，云优先+本地兜底 |
+| Update(dt) | 帧更新：防抖+定时存档 |
+| UpdateProgress(p) | 更新进度到内存 |
+| AutoSave(Config) | 写入 auto 槽 |
+| SaveToSlot(id, Config, cb) | 手动存档 |
+| LoadSlot(id, cb) | 读档（云优先） |
+| DeleteSlot(id, cb) | 删除手动槽 |
+| NewGame() | 重置存档 |
+| FetchAllSlotMeta(cb) | 获取所有槽位摘要 |
+| MarkDirty() | 标记延迟保存 |
+| MarkChapterCompleted(idx) | 标记章节完成 |
+| SetProtected(bool) | 开启/关闭存档保护（沙盒模式） |
+| IsProtected() | 查询当前是否处于存档保护状态 |
+
+### 存档沙盒保护机制（v0.9.52 新增）
+**问题**：剧情回顾/Dev跳关/回访模式会触发 `BuildStoryUI()` → `UpdateProgress()` → `AutoSave()`，把临时的章节/疗程写入存档，污染玩家正常存档。
+
+**方案**：SaveSystem.SetProtected(true) 冻结所有写操作 + 状态快照自动恢复。
+
+| 组件 | 位置 | 职责 |
+|------|------|------|
+| `protected_` 标志 | save_system.lua | 为 true 时所有写操作（Update/MarkDirty/Save/SaveNow/AutoSave/UpdateProgress/MarkChapterCompleted）变为空操作 |
+| `EnterSandboxMode()` | main.lua | 保存当前状态快照 + SetProtected(true)，嵌套调用时跳过 |
+| `ExitSandboxMode()` | main.lua | 从快照恢复状态 + SetProtected(false) |
+| `SetState()` 自动恢复 | main.lua | 返回 HUB/TITLE 时自动检测 IsProtected()，执行 ExitSandboxMode() + RestoreRevisitStories() |
+
+**快照字段**：chapter, session, isFinale, storyPhase, hubDay, allChaptersComplete
+
+**入口**（3个，均调用 EnterSandboxMode）：
+- `StoryReviewJumpTo()` — 剧情回顾
+- `DevJumpTo()` — 开发者跳关
+- `StartRandomRevisit()` — 通关后随机回访

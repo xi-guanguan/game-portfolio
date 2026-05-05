@@ -1,0 +1,528 @@
+================================================================================
+            十二律系统 — 实施计划与风险分析
+================================================================================
+
+创建日期: 2026-04-02
+基于: 十二律系统设计方案.txt (v1.25.9)
+
+================================================================================
+                     一、现状反思与风险分析
+================================================================================
+
+【已有的好基础】
+
+  1. DrawingMachine v4.0 (画图机) 体系完善：
+     - 16 层 NanoVG 程序化渲染管线 + 纹理管线（双管线）
+     - 28+ 预设、25+ 智能预设、8 种视觉技法
+     - DMPanel 组件可直接在 UI 树中使用
+     - UIMaterialConfig 中心化管理 40+ configKey
+     - 用户可通过 MaterialEditOverlay 在游戏内实时编辑
+
+  2. UI 编辑体系完善：
+     - UIEditOverlay: 6 个界面 21 个可编辑元素
+     - MaterialEditOverlay: 13 个界面 26+ configKey
+     - DataOverride 持久化层支持 scoped 覆盖
+
+  3. 技能系统数据层清晰：
+     - SkillData: 32 个技艺，分 3 个品阶
+     - GameRun: skills 哈希表 + skillOrder 有序列表
+     - SIEngine: 所有效果通过 hasSkill()/skillStack() 统一查询
+
+  4. 现有组件可复用：
+     - SkillTooltipWidget: NanoVG 渲染的技能浮层（282 行）
+     - RewardScreen.CreateSkillCard(): 卡牌模板（含 DMPanel 卡面）
+     - TEXTURE_CATALOG 已有 skill_card_beginner/advanced/expert
+     - RarityStyle: 品阶颜色/样式统一管理
+
+【风险点与潜在问题】
+
+  R1. SIEngine 重定向的兼容性风险
+      描述: hasSkill/skillStack 从查 GameRun 改为查 activeSkills，
+            需要确保 enableSkillSlotCap=false 时行为完全不变。
+      缓解: DrawActiveSkills() 在关闭时返回全量技艺，helper 直接拿到完整表。
+      风险等级: 低（有 fallback + 开关保护）
+
+  R2. SIPreviewCalculator 遗漏同步
+      描述: Preview 模块独立维护了自己的 hasSkill 辅助函数，
+            如果漏改会导致伤害预览和实际伤害不一致。
+      缓解: 步骤 6 专项处理，grep 搜索所有 hasSkill/HasSkill 调用。
+      风险等级: 中（容易遗漏但危害大 — 玩家看到错误数值）
+
+  R3. 入场动画与现有战斗流程的时序冲突
+      描述: 动画 2.5~3s 需要在 Ready-Steady-Go 后、前奏叙事前插入。
+            BattleScreenV2 的战斗启动流程复杂（2349 行），需要精确找到插入点。
+      缓解: 动画作为独立组件，通过回调接入，不修改核心战斗循环。
+      风险等级: 高（这是最复杂的 UI 部分，且涉及时序）
+      建议: 第一批只做纯数据层（步骤0-3+5+6），动画和视觉单独批次，需要用户验收。
+
+  R4. 商店界面改版幅度大
+      描述: 设计要求商店技艺改为卡牌形态 + 新增调音按钮。
+            现有 ShopScreen 756 行，CreateShopItem 是横向条目格式。
+      缓解: 可以渐进式改造 — 先加调音按钮和移除逻辑，再改卡牌样式。
+      风险等级: 中（布局改动大但逻辑清晰）
+
+  R5. 词条 UI 的彩色关键词点击热区
+      描述: NanoVG 文本没有内建的"可点击片段"概念，需要手动计算
+            每个关键词的像素位置和宽度来做点击检测。
+      缓解: SkillTooltipWidget 已有 NanoVG 富文本渲染经验，可以复用模式。
+            nvgTextBounds() 可以精确测量文本宽度。
+      风险等级: 中（需要精确像素计算，但有参考实现）
+
+  R6. 十二律盘入场动画的复杂度
+      描述: 5 阶段动画（盘现→飞入→张力→甩出→消散），涉及圆形布局、
+            旋转动画、图标飞行轨迹、缓动曲线，是全项目最复杂的视觉效果。
+      缓解: 可以简化为最小可行版（只做盘 + 图标列表，不做飞入飞出），
+            后续迭代加强动画表现力。
+      风险等级: 高（工作量大，需要用户反复审核视觉效果）
+      建议: AI 先生成十二律盘的视觉原型图供用户确认风格方向。
+
+  R7. 统一 SkillCard 组件的场景兼容性
+      描述: 商店、奖励、奇遇、录音房、乐录都需要用统一的卡牌组件，
+            但各场景的卡牌尺寸、交互方式不同。
+      缓解: SkillCard 组件支持 mode 参数（shop/reward/codex/compact），
+            内部根据 mode 调整布局。
+      风险等级: 低（组件化设计，各场景独立适配）
+
+【限制与约束】
+
+  L1. 画图机不支持动画关键帧
+      16 层管线是静态渲染（除了 L10 对角光扫），不支持 CSS 式关键帧动画。
+      → 十二律盘的旋转动画需要在 Update 循环中手动驱动，画图机只负责渲染每一帧。
+
+  L2. NanoVG 文本不支持内联样式切换
+      nvgText() 只能渲染单色文本，不能在同一行内切换颜色。
+      → 彩色关键词需要拆分为多个 nvgText() 调用，手动排版。
+
+  L3. DMPanel 不支持圆形布局
+      Yoga Flexbox 只支持行/列布局，不支持极坐标圆形排列。
+      → 十二律盘的图标需要用 position="absolute" + 三角函数手动计算位置。
+
+  L4. SkillTooltipWidget 是全局单例
+      同时只能显示一个浮层。如果关键词二级浮窗也用这个组件，
+      需要处理"浮层中的浮层"（二级嵌套）。
+      → 可能需要独立的 KeywordTooltip 组件，或在现有组件中加层级管理。
+
+================================================================================
+                     二、详细实施步骤（带 Git Commit）
+================================================================================
+
+说明：每个步骤结束后 git commit，commit message 格式遵循项目规范。
+      标记 [自主] 的步骤可以不等用户确认直接执行。
+      标记 [需审] 的步骤需要用户查看后继续。
+
+────────────────────────────────────────────────────────────────────────────────
+第一批：核心数据层 + 逻辑层（不涉及任何 UI 变更）
+────────────────────────────────────────────────────────────────────────────────
+
+--- 步骤 0：清理新UI测试代码 [自主] ---
+
+  改动文件:
+    scripts/widgets/DevTestModal.lua  — 删除「新UI测试」按钮及其回调
+    scripts/widgets/UITextureTestModal.lua — 整个文件删除
+
+  验证: 构建通过，DevTestModal 不再有新UI测试入口
+  Commit: chore: 删除新UI测试代码，为十二律系统腾出空间
+
+--- 步骤 1A：SkillData 添加基调标记 [自主] ---
+
+  改动文件:
+    scripts/data/SkillData.lua
+
+  具体改动:
+    1. overdrive 定义中添加 keynote = true
+    2. distortion 定义中添加 keynote = true
+    3. vitality 定义中添加 keynote = true
+    4. 新增函数 SkillData.IsKeynote(id):
+       function SkillData.IsKeynote(id)
+           local def = SkillData.Get(id)
+           return def and def.keynote == true
+       end
+
+  验证: SkillData.IsKeynote("overdrive") == true,
+        SkillData.IsKeynote("forte") == false
+  Commit: feat(skill-data): 添加基调(keynote)标记，3个技艺标记为基调
+
+--- 步骤 1B：SkillData 添加关键词字典 [自主] ---
+
+  改动文件:
+    scripts/data/SkillData.lua
+
+  具体改动:
+    新增 SkillData.KeywordDict 表:
+    SkillData.KeywordDict = {
+        ["基调"] = "永久生效，不占槽位",
+        ["叠奏"] = "同名技艺全部层数激活",
+        ["钉选"] = "每场战斗必定入选",
+        ["永恒"] = "不可被调音移除",
+    }
+
+    新增辅助函数 SkillData.GetKeywords(id):
+    - 返回该技艺拥有的词条列表
+    - keynote=true → 包含"基调"
+    - stackable ~= false → 包含"叠奏"
+    - pinned=true → 包含"钉选"
+    - eternal=true → 包含"永恒"
+
+  验证: SkillData.GetKeywords("overdrive") 返回 {"基调"},
+        SkillData.GetKeywords("forte") 返回 {"叠奏"}
+  Commit: feat(skill-data): 添加关键词字典和GetKeywords辅助函数
+
+--- 步骤 2A：GameRun 核心数据结构 [自主] ---
+
+  改动文件:
+    scripts/core/GameRun.lua
+
+  具体改动:
+    1. state_ 中新增:
+       skillSlotCap = 12
+       enableSkillSlotCap = false
+    2. battleTracking_ 中新增:
+       activeSkills = nil
+    3. 新增函数 GameRun.GetSkillSlotCap()
+    4. 新增函数 GameRun.ChangeSkillSlotCap(delta)
+    5. 新增函数 GameRun.SetSkillSlotCapEnabled(bool)
+    6. 新增函数 GameRun.IsSkillSlotCapEnabled()
+
+  验证: GameRun.GetSkillSlotCap() == 12
+        GameRun.IsSkillSlotCapEnabled() == false
+  Commit: feat(game-run): 添加十二律槽位上限数据结构
+
+--- 步骤 2B：DrawActiveSkills 核心抽取算法 [自主] ---
+
+  改动文件:
+    scripts/core/GameRun.lua
+
+  具体改动:
+    新增 GameRun.DrawActiveSkills() 函数:
+    1. 如果 enableSkillSlotCap == false:
+       → activeSkills = 复制完整 skills 表
+       → 返回（全量激活）
+    2. 分离基调和非基调
+    3. 基调全部放入 activeSkills（不占槽位）
+    4. 非基调中分离钉选和普通
+    5. 钉选 <= 剩余槽位 → 钉选全入 + 普通 shuffle 取前 N
+    6. 钉选 > 剩余槽位 → 钉选之间 shuffle 取槽位数
+    7. 使用 SeedManager.BATTLE 流做 shuffle
+    8. 写入 battleTracking_.activeSkills
+
+    新增查询函数:
+    - GameRun.HasActiveSkill(id)
+    - GameRun.GetActiveSkillStack(id)
+    - GameRun.GetActiveSkills() → 返回 activeSkills 或 fallback 到全量
+
+  验证: 写一个临时测试，设 enableSkillSlotCap=true，
+        添加 15 种技艺（含 3 基调 + 2 钉选），
+        调用 DrawActiveSkills()，验证:
+        - 3 基调全在
+        - 2 钉选全在
+        - 普通中抽 7 种
+        - 总激活 = 3(基调) + 2(钉选) + 7(普通) = 12 种
+  Commit: feat(game-run): 实现DrawActiveSkills核心抽取算法
+
+--- 步骤 2C：GameRun 调音移除逻辑 [自主] ---
+
+  改动文件:
+    scripts/core/GameRun.lua
+
+  具体改动:
+    1. 新增 GameRun.RemoveSkill(skillId):
+       - 从 skills 表和 skillOrder 中移除
+       - 叠奏整组移除（skills[id] = nil）
+       - 调用 _OnSkillRemoved(skillId)
+       - 返回 true/false
+
+    2. 新增 GameRun._OnSkillRemoved(skillId):
+       - overdrive → ChangeChargeCap(-1)
+       - distortion → 反转护盾惩罚
+       - vitality → ChangeMaxHp(-12)
+
+    3. 新增 GameRun.GetTuningPrice():
+       - 技艺数 1~6 → 25
+       - 技艺数 7~11 → 50
+       - 技艺数 12~15 → 75
+       - 技艺数 16+ → 100
+
+  验证: 添加 overdrive → RemoveSkill("overdrive") → 检查蓄力上限是否-1
+        添加 forte x3 → RemoveSkill("forte") → 检查 GetSkillStack("forte")==0
+  Commit: feat(game-run): 实现调音移除逻辑（含基调反转和阶梯定价）
+
+--- 步骤 3：SIEngine 重定向查询 [自主] ---
+
+  改动文件:
+    scripts/battle/SkillInstrumentEngine.lua
+
+  具体改动:
+    修改文件顶部的辅助函数:
+    -- 原来:
+    local function hasSkill(id) return GameRun.HasSkill(id) end
+    local function skillStack(id) return GameRun.GetSkillStack(id) end
+
+    -- 改为:
+    local function hasSkill(id)
+        return GameRun.HasActiveSkill(id)
+    end
+    local function skillStack(id)
+        return GameRun.GetActiveSkillStack(id)
+    end
+
+  验证: 构建通过。enableSkillSlotCap=false 时行为不变（全量激活 = 旧逻辑等价）
+  Commit: refactor(si-engine): 重定向技艺查询至activeSkills
+
+--- 步骤 5：DevTestModal 集成 [自主] ---
+
+  改动文件:
+    scripts/widgets/DevTestModal.lua
+
+  具体改动:
+    1. 在测试战斗/地图测试按钮的回调中:
+       GameRun.SetSkillSlotCapEnabled(true)
+    2. 新增槽位上限滑块:
+       UI.Slider { label = "十二律槽位", min = 1, max = 20, value = 12,
+                   onChange = function(_, v) GameRun.ChangeSkillSlotCap(v - GameRun.GetSkillSlotCap()) end }
+    3. 新增十二律开关:
+       UI.Switch { label = "十二律上限", value = false,
+                   onChange = function(_, v) GameRun.SetSkillSlotCapEnabled(v) end }
+
+  验证: DevTestModal 中可以开关十二律上限，调整槽位数
+  Commit: feat(dev-test): 添加十二律开关和槽位上限滑块
+
+--- 步骤 6：SIPreviewCalculator 同步 [自主] ---
+
+  改动文件:
+    scripts/battle/SIPreviewCalculator.lua
+
+  具体改动:
+    搜索所有 GameRun.HasSkill / GameRun.GetSkillStack 调用，
+    替换为 GameRun.HasActiveSkill / GameRun.GetActiveSkillStack。
+
+    同时检查 EnemySIEngine.lua 是否也需要修改
+    （根据设计文档，敌人侧不变，无需修改）。
+
+  验证: 构建通过，预览数值与实际一致
+  Commit: refactor(si-preview): 同步查询activeSkills，保持预览一致
+
+────────────────────────────────────────────────────────────────────────────────
+第一批结束检查点
+────────────────────────────────────────────────────────────────────────────────
+
+  到此完成: 纯数据层 + 逻辑层改动。
+  UI 层完全不变，游戏行为在 enableSkillSlotCap=false 时完全不变。
+  DevTest 中可以开启测试，验证抽取逻辑的正确性。
+
+  git tag: v1.26.0-twelve-tone-core
+
+────────────────────────────────────────────────────────────────────────────────
+第二批：BattleScreenV2 调用 + 日志
+────────────────────────────────────────────────────────────────────────────────
+
+--- 步骤 4A：BattleScreenV2 调用 DrawActiveSkills [自主] ---
+
+  改动文件:
+    scripts/screens/BattleScreenV2.lua
+
+  具体改动:
+    1. 在 BattleScreenV2.Create() 或 StartRound() 中，
+       SIEngine.OnBattleStart() 之后调用 GameRun.DrawActiveSkills()
+    2. 打印日志:
+       [TwelveTone] 激活: overdrive(基调), forte x3(叠奏), ...
+       [TwelveTone] 排除: rhythm_chain, ...
+       [TwelveTone] 槽位: 12/12
+
+  验证: DevTest 开启十二律，进入战斗，日志正确输出
+  Commit: feat(battle): 战斗开始时调用DrawActiveSkills
+
+--- 步骤 4B：RestartBattle 同步调用 [自主] ---
+
+  改动文件:
+    scripts/screens/BattleScreenV2.lua
+
+  具体改动:
+    RestartBattleRound() / RestartCurrentBattle 中也调用 DrawActiveSkills()
+
+  验证: 重新开始战斗时，抽取结果不变（同种子）
+  Commit: fix(battle): 重启战斗时同步重新抽取activeSkills
+
+────────────────────────────────────────────────────────────────────────────────
+第三批：商店调音功能 [需审 — UI 视觉变更]
+────────────────────────────────────────────────────────────────────────────────
+
+--- 步骤 7A：调音按钮（最小可行版）[部分自主] ---
+
+  改动文件:
+    scripts/screens/ShopScreen.lua
+
+  具体改动:
+    1. 在商店底部或右下角添加调音按钮（使用画图机 DMPanel）
+    2. 按钮样式: D.styled("button_confirm", "neon", { hue = 278 })
+    3. 注册 configKey: "shop.tuneButton"
+    4. 注册到 MaterialEditOverlay.SCREEN_KEYS.Shop
+
+  需用户审核: 按钮位置、大小、颜色
+  Commit: feat(shop): 添加调音按钮基础样式
+
+--- 步骤 7B：调音弹窗（技艺选择列表）[需审] ---
+
+  改动文件:
+    scripts/screens/ShopScreen.lua（或新建 widgets/TuningModal.lua）
+
+  具体改动:
+    1. 弹窗展示当前所有技艺（卡牌形态或列表形态）
+    2. 永恒词条的技艺置灰不可选
+    3. 点选后弹确认对话框（价格 + 新手保护提醒）
+    4. 确认 → GameRun.RemoveSkill() + GameRun.ChangeGold(-price)
+    5. 调音按钮变为已使用状态
+
+  需用户审核: 弹窗布局、卡牌样式
+  Commit: feat(shop): 实现调音功能完整交互流程
+
+--- 步骤 7C：商店技艺展示改为卡牌形态 [需审] ---
+
+  改动文件:
+    scripts/screens/ShopScreen.lua
+
+  具体改动:
+    1. CreateShopItem 中技艺项改为竖向卡牌（类似 RewardScreen 的 CreateSkillCard）
+    2. 保持乐器项不变（横向条目格式）
+    3. 技艺区改为横向排列 4 张卡牌
+
+  需用户审核: 卡牌布局、新旧对比
+  Commit: feat(shop): 技艺商品改为卡牌展示形态
+
+────────────────────────────────────────────────────────────────────────────────
+第四批：词条 UI 系统 [需审 — 核心视觉体验]
+────────────────────────────────────────────────────────────────────────────────
+
+--- 步骤 8A：统一 SkillCard 组件 [需审] ---
+
+  新建文件:
+    scripts/widgets/SkillCardWidget.lua
+
+  具体改动:
+    1. 提取 RewardScreen.CreateSkillCard 为独立组件
+    2. 支持 mode 参数: "shop" / "reward" / "codex" / "compact" / "tuning"
+    3. 描述文本中的关键词（基调/叠奏/钉选/永恒）渲染为彩色文本
+    4. 支持 onKeywordClick 回调
+    5. 各场景的 configKey 映射:
+       shop → "shop.skillCard.{tier}"
+       reward → "reward.skillCard.{tier}"
+       codex → "codex.skillCard"
+       tuning → "tuning.skillCard.{tier}"
+
+  需用户审核: 组件外观、关键词颜色
+  Commit: feat(ui): 创建统一SkillCard组件，支持多场景模式
+
+--- 步骤 8B：关键词二级浮窗 [需审] ---
+
+  新建文件:
+    scripts/widgets/KeywordTooltip.lua
+
+  具体改动:
+    1. 独立于 SkillTooltipWidget 的轻量浮窗组件
+    2. 显示: 词条名 + 一句话释义
+    3. 支持定位到关键词文本的位置
+    4. 点击外部或延时自动关闭
+    5. 样式: DMPanel + D.styled("panel_tooltip", "glass", { hue = 278 })
+    6. 注册 configKey: "keyword.tooltip"
+
+  需用户审核: 浮窗样式、定位方式
+  Commit: feat(ui): 创建关键词二级释义浮窗
+
+--- 步骤 8C：SkillTooltipWidget 扩展 [自主] ---
+
+  改动文件:
+    scripts/widgets/SkillTooltipWidget.lua
+
+  具体改动:
+    1. Render() 中识别彩色关键词并分段渲染
+    2. HitTest() 中检测关键词点击热区
+    3. 点击关键词 → 调用 KeywordTooltip.Show()
+
+  验证: 战斗中长按技能图标，浮层显示，点击关键词弹出释义
+  Commit: feat(tooltip): 扩展SkillTooltipWidget支持关键词点击
+
+--- 步骤 8D：各场景接入统一 SkillCard [自主] ---
+
+  改动文件:
+    scripts/screens/RewardScreen.lua — 替换 CreateSkillCard
+    scripts/screens/ShopScreen.lua — 替换技艺展示
+    scripts/screens/CodexScreen.lua — 替换 CreateSkillCard
+    （奇遇事件、录音房如果有技艺展示也需同步）
+
+  验证: 所有场景的技艺卡牌样式统一，关键词可点击
+  Commit: refactor(screens): 各场景接入统一SkillCard组件
+
+────────────────────────────────────────────────────────────────────────────────
+第五批：十二律盘入场动画 [需审 — 最复杂的视觉效果]
+────────────────────────────────────────────────────────────────────────────────
+
+--- 步骤 4C：十二律盘动画组件 [需审] ---
+
+  新建文件:
+    scripts/widgets/TwelveToneDiskWidget.lua
+
+  具体改动:
+    1. NanoVG 自定义 Widget（CustomWidget 模式）
+    2. 5 阶段时间轴驱动的动画:
+       Phase 1 (0~0.3s): 盘旋转展开
+       Phase 2 (0.3~1.1s): 图标飞入嵌合
+       Phase 3 (1.1~1.6s): 减速展示
+       Phase 4 (1.6~2.4s): 加速甩出
+       Phase 5 (2.4~2.7s): 盘消条现
+    3. 图标资源: 使用技艺的 icon 字段（已有 32 个图标）
+    4. DMPanel 不参与（纯 NanoVG 动画），但盘的视觉风格遵循画图机色彩体系
+    5. 回调: onComplete() 通知 BattleScreenV2 继续流程
+
+  需 AI 生图: 十二律盘的底盘纹理（圆形，音乐主题装饰）
+  需用户审核: 动画节奏、视觉风格、盘底纹理
+  Commit: feat(ui): 创建十二律盘入场动画组件
+
+--- 步骤 4D：BattleScreenV2 集成动画 [自主] ---
+
+  改动文件:
+    scripts/screens/BattleScreenV2.lua
+
+  具体改动:
+    1. 战斗开始时创建 TwelveToneDiskWidget
+    2. 非教程战斗时播放动画
+    3. 动画完成后进入前奏叙事流程
+    4. 教程战斗直接跳过
+
+  验证: 非教程战斗有动画，教程无动画，动画后正常进入战斗
+  Commit: feat(battle): 集成十二律盘入场动画
+
+────────────────────────────────────────────────────────────────────────────────
+第六批：文档收尾
+────────────────────────────────────────────────────────────────────────────────
+
+--- 步骤 9：文档与版本 [自主] ---
+
+  改动文件:
+    docs/游戏设计/技艺与乐器设计文档.txt — 词条系统 + 十二律说明
+    docs/节拍前夜记忆文档.txt — 技艺系统章节
+    docs/记忆文档-架构与系统.txt — 新增组件说明
+    scripts/core/Version.lua — 版本号
+    docs/开发记录/迭代日志.txt — 记录
+
+  Commit: docs: 更新文档，记录十二律系统实现
+
+================================================================================
+                     三、执行优先级
+================================================================================
+
+  ┌──────────────────────────────────────────────────────────────────┐
+  │ 立即执行（不需用户审核，纯数据/逻辑层）:                          │
+  │   步骤 0 → 1A → 1B → 2A → 2B → 2C → 3 → 5 → 6             │
+  │   → 4A → 4B                                                     │
+  │                                                                  │
+  │ 需用户审核（涉及 UI 视觉变更）:                                   │
+  │   步骤 7A/7B/7C（商店调音）                                      │
+  │   步骤 8A/8B/8C/8D（词条 UI 系统）                               │
+  │   步骤 4C/4D（十二律盘入场动画）                                  │
+  │                                                                  │
+  │ 需 AI 生图（提前准备供用户选择）:                                  │
+  │   - 十二律盘底盘纹理（圆形，音乐主题）                            │
+  │   - 调音按钮图标                                                  │
+  │   - 关键词词条标签装饰                                            │
+  └──────────────────────────────────────────────────────────────────┘
+
+================================================================================

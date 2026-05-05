@@ -1,0 +1,963 @@
+================================================================================
+              方格屋 — BUG修复经验库
+================================================================================
+
+更新日期: 2026-03-28
+版本: v0.5.0
+用途: 记录所有BUG的现象、根因和修复方案,避免重复踩坑
+来源: 从前项目(节拍前夜)迁移的引擎通用经验 + 本项目新增
+
+⚠️ AI 自动维护规则:
+   - 修复BUG后,如果有普遍性教训,在本文档登记
+   - 按类别索引,方便快速查找
+   - 重点记录"根因"和"教训",不仅仅是修复步骤
+
+================================================================================
+                    快速索引 (按类别)
+================================================================================
+
+  【UI 框架通用陷阱】
+    G-01  Modal.Confirm 弹窗卡死 → 用标准 Modal + Open()/Close()
+    G-02  按钮创建时视觉未同步disabled状态 → Create末尾手动同步
+    G-03  Unicode特殊字符渲染为方框 → 改用汉字/常见字符
+    G-04  Modal 内 ScrollView 电脑端滚轮不工作 → 手动转发 OnWheel
+    G-05  Button.onClick 在 touchend 才触发 → 覆盖 OnPointerDown
+    G-06  translateX 不影响 hit-test → 用 marginLeft 替代
+    G-07  SetStyle+transition 入场动画跳变 → 用 Widget:Animate 替代
+    G-08  opacity=0 仍占 flex 空间 → height=0 + overflow="hidden"
+    G-09  DMPanel(NanoVG自渲染组件)不受父 opacity 控制 → 用 visibility
+    G-10  pointerEvents="none" 子树级屏蔽 → 用 "box-none" 替代
+    G-11  高频回调(Slider/拖拽)中同步磁盘 I/O → 内存缓存+显式保存
+    G-12  Lua table.sort 不稳定 → 同 zIndex 渲染顺序不确定,显式设值
+    G-13  UI 坐标空间切屏后变化 → nvgScale 补偿
+    G-14  fullscreen Modal 关闭按钮被 TapTap 菜单遮挡 → 手机端降级尺寸
+
+  【NanoVG 渲染类】
+    G-15  NanoVG 颜色缺少 nvgRGBA() → Widget 静默不渲染
+    G-16  backgroundImage 不继承父级 opacity → 直接设元素自身 opacity
+    G-17  NanoVG Widget 隐藏必须用 SetEnabled(false),不是 SetStyle
+
+  【Lua 语言陷阱】
+    G-18  string.format("%d", float) 崩溃 → 一律用 "%.0f"
+    G-19  pairs() 迭代顺序不确定 → 收集键→sort→ipairs
+    G-20  模块级状态跨场景残留 → 提供 Reset() 函数
+
+  【引擎/平台兼容类】
+    G-21  模块级状态变量首次加载为零值 → 处理除法/乘法的零值边界
+    G-22  WASM 中 Lua userdata ≠ 有效 C++ 对象 → pcall + safeSource
+    G-23  os.time() 在沙箱环境可能不可用 → pcall 包裹
+    G-24  iOS TapTap 容器 eventData["TimeStep"] 减半 → wall-clock 兜底
+    G-25  跨屏持久化 Widget 的 Detach-before-Destroy 模式
+
+  【开发环境类】
+    G-26  AI 读取图片导致内存爆炸 → 禁止直接读取图片文件
+
+  【性能类】
+    G-27  每帧创建 table 导致 GC 压力 → 预分配 + 原地更新
+
+================================================================================
+                    详细记录
+================================================================================
+
+==============================
+  G-01: Modal.Confirm 弹窗卡死
+==============================
+
+  严重度: 🔴 严重 (完全阻断游戏)
+
+  现象:
+    点击某个按钮弹出确认弹窗→所有按钮无响应→只能刷新
+
+  根因:
+    UI.Modal.Confirm 创建时 isOpen=true,但从未调用 Open()/PushOverlay()。
+    Modal 不在 overlayStack_ 中,但 HitTest 仍然捕获所有输入,
+    导致按钮事件路由失败。
+
+  修复:
+    改用标准 Modal 模式: 创建时 isOpen=false → AddChild → 需要时 Open()
+
+  教训:
+    ❌ 不要用 UI.Modal.Confirm()！
+    始终用 UI.Modal{...} + Open()/Close() 标准模式。
+
+==============================
+  G-02: UI 控件创建时视觉状态不同步
+==============================
+
+  严重度: 🟢 轻微
+
+  现象:
+    按钮创建时 disabled=true 但外观仍是亮的(可点击的样子)
+
+  根因:
+    disabled 属性和视觉样式(opacity等)是两回事,创建时未同步。
+
+  教训:
+    UI控件创建后,如果默认状态非"可用",要立即同步视觉表现。
+
+==============================
+  G-03: Unicode 特殊字符渲染为方框
+==============================
+
+  严重度: 🟢 轻微
+
+  现象:
+    ♩ ⚔ ◈ 等特殊 Unicode 字符显示为方框。
+
+  教训:
+    UrhoX/NanoVG 对特殊Unicode字符(音乐符号、武器符号等)支持不完善。
+    优先使用汉字或常见ASCII字符。Emoji 有内置 Fallback 机制可正常显示。
+
+==============================
+  G-04: Modal 内 ScrollView 电脑端滚轮不工作
+==============================
+
+  严重度: 🟡 中等
+
+  现象:
+    Modal 内的 ScrollView,手机端触摸滑动正常,但电脑端鼠标滚轮无响应。
+
+  根因:
+    Modal 的 contentContainer_.parent chain 上没有 OnWheel 方法,
+    滚轮事件被丢弃。手机端走 drag 机制不受影响。
+
+  修复:
+    在 Modal 上手动转发 OnWheel:
+    ```lua
+    modal.OnWheel = function(self, dx, dy)
+        scrollView:OnWheel(dx, dy)
+    end
+    ```
+
+  教训:
+    所有 Modal 内的 ScrollView 都必须在 Modal 上添加 OnWheel 转发。
+
+==============================
+  G-05: Button.onClick 在 touchend 才触发
+==============================
+
+  严重度: 🟡 中等 (触控延迟50-200ms)
+
+  现象:
+    按钮点击后手指松开才响应,对需要即时反馈的场景(节奏游戏等)体验差。
+
+  根因:
+    UI库的 Button 覆盖了 OnPointerDown 但不调用基类,
+    props.onPointerDown 永不触发。onClick 在 touchend 才执行。
+
+  修复:
+    覆盖 Button 实例的 OnPointerDown 方法:
+    ```lua
+    local _origPD = btn.OnPointerDown
+    btn.OnPointerDown = function(self, event)
+        if _origPD then _origPD(self, event) end
+        if event and event:IsPrimaryAction() and not self.props.disabled then
+            myCallback()
+        end
+    end
+    -- 移除 props.onClick 防止 touchend 重复触发
+    ```
+
+  教训:
+    Button 的 props.onPointerDown / props.onPointerUp 是死代码。
+    需要 touchstart 即时响应时,必须覆盖实例方法。
+
+==============================
+  G-06: translateX 不影响 hit-test
+==============================
+
+  严重度: 🟡 中等
+
+  现象:
+    悬停检测与视觉位置偏移一格。
+
+  根因:
+    translateX/translateY 是纯视觉变换(nvgTranslate),
+    不影响 HitTest 的布局坐标。
+
+  修复:
+    需要指针交互的 Widget,偏移量用 marginLeft/marginTop 等 Yoga 布局属性。
+    translateX 仅用于纯视觉动效(如 hover 抬升)。
+
+==============================
+  G-07: SetStyle+transition 入场动画跳变
+==============================
+
+  严重度: 🟡 中等
+
+  现象:
+    元素从 scale=0.88 弹出到 scale=1.0 时,先跳到终点再过渡回来。
+
+  根因:
+    框架可能在同一帧内先渲染终态再启动过渡。
+
+  修复:
+    用 Widget:Animate 替代:
+    ```lua
+    widget:Animate({
+        keyframes = { [0] = { opacity = 0, scale = 0.88 }, [1] = { opacity = 1, scale = 1.0 } },
+        duration = 0.28, easing = "easeOut", fillMode = "forwards",
+    })
+    ```
+
+  教训:
+    所有"从隐藏状态弹出"的入场动画,用 Animate 而非 transition+SetStyle。
+
+==============================
+  G-08: opacity=0 仍占 flex 空间
+==============================
+
+  严重度: 🟡 中等
+
+  现象:
+    元素淡出后仍推挤其他元素。
+
+  根因:
+    Yoga Flexbox 中 opacity=0 的元素仍参与布局计算。
+
+  修复:
+    ```lua
+    panel:SetStyle({ height = 0, overflow = "hidden", opacity = 0 })
+    ```
+
+  教训:
+    UrhoX UI 不支持 display 属性。隐藏且不占空间需 height=0+overflow="hidden"。
+
+==============================
+  G-09: DMPanel 不受父容器 opacity 控制
+==============================
+
+  严重度: 🟡 中等
+
+  现象:
+    父容器 opacity=0 时,DMPanel 纹理背景仍然可见。
+
+  根因:
+    DMPanel 内部 nvgSave+nvgGlobalAlpha 会重置全局 alpha 为自己的值,
+    而非与父容器相乘。
+
+  修复:
+    用 visibility="hidden" 替代 opacity=0:
+    ```lua
+    panel:SetStyle({ visibility = "hidden" })  -- 整棵子树不渲染
+    panel:SetStyle({ visibility = "visible" })  -- 恢复
+    ```
+
+  教训:
+    任何使用 nvgGlobalAlpha 自行管理 alpha 的 NanoVG 组件,
+    都不受父容器 opacity 影响。隐藏时用 visibility。
+
+==============================
+  G-10: pointerEvents="none" 子树级屏蔽
+==============================
+
+  严重度: 🔴 严重
+
+  现象:
+    在 pointerEvents="none" 的 Widget 上动态添加的子元素无法交互。
+
+  根因:
+    findWidgetAt() 对 pointerEvents="none" 直接跳过整棵子树。
+
+  修复:
+    临时改为 "box-none"(自身不拦截,子元素正常),用完后恢复。
+
+  教训:
+    - "none": 自身+所有子元素均不可交互
+    - "box-none": 自身不可点击,子元素正常
+    - "auto": 默认
+
+==============================
+  G-11: 高频回调中同步磁盘 I/O
+==============================
+
+  严重度: 🔴 严重 (编辑体验极差)
+
+  现象:
+    拖动 Slider 时画面卡顿,参数不实时刷新。
+
+  根因:
+    每帧 onChange 触发完整的 JSON编码+文件写入。
+
+  修复:
+    高频修改 → 内存缓存+版本号递增(触发UI刷新) → 显式保存/关闭时落盘。
+
+  教训:
+    Slider/拖拽等每帧触发的回调中,绝不能有同步磁盘 I/O。
+
+==============================
+  G-12: Lua table.sort 不稳定排序
+==============================
+
+  严重度: 🟡 中等
+
+  现象:
+    两个代码相同的分支,一个文字正常一个文字暗淡。
+
+  根因:
+    同 zIndex 的元素经 table.sort 后顺序不确定,
+    半透明遮罩可能排在内容之上。
+
+  修复:
+    内容面板显式设 zIndex≥1,遮罩保持 zIndex=0。
+
+  教训:
+    Lua 5.4 的 table.sort 不稳定。不要依赖插入顺序=渲染顺序。
+
+==============================
+  G-13: UI 坐标空间切屏后变化
+==============================
+
+  严重度: 🟡 中等
+
+  现象:
+    屏幕过渡动画中图标花纹突然放大/缩小一下。
+
+  根因:
+    不同屏幕的 UI root 布局不同,UI.GetWidth()/GetHeight() 返回值变化。
+
+  修复:
+    布局生成时记录 layoutW_/layoutH_,渲染时用 nvgScale 补偿:
+    ```lua
+    nvgScale(nvg, W / layoutW_, H / layoutH_)
+    ```
+
+  教训:
+    GlobalComponent 渲染时不要假设 W/H 恒定。
+
+==============================
+  G-14: fullscreen Modal 关闭按钮被 TapTap 菜单遮挡
+==============================
+
+  严重度: 🟡 中等
+
+  现象:
+    手机端右上角关闭按钮与 TapTap 3 点菜单重叠。
+
+  修复:
+    手机端将 "fullscreen" 降级为 "xl"(更窄),拉开安全距离。
+
+==============================
+  G-15: NanoVG 颜色缺少 nvgRGBA()
+==============================
+
+  严重度: 🔴 严重 (整个Widget不渲染,无报错)
+
+  现象:
+    NanoVG 绑定的 Widget 什么也不显示,无任何错误信息。
+
+  根因:
+    ```lua
+    -- ❌ 错误: 传入4个数字
+    nvgFillColor(nvg, 255, 0, 0, 255)
+    -- ✅ 正确: 传入颜色对象
+    nvgFillColor(nvg, nvgRGBA(255, 0, 0, 255))
+    ```
+    错误调用在第一个颜色处就异常,导致整个 Render() 静默失败。
+
+  教训:
+    nvgFillColor / nvgStrokeColor 的第二个参数必须是 nvgRGBA() 返回的颜色对象。
+
+==============================
+  G-16: backgroundImage 不继承父级 opacity
+==============================
+
+  严重度: 🟡 中等
+
+  现象:
+    屏幕淡出时,带 backgroundImage 的按钮/背景图仍然可见。
+
+  根因:
+    UrhoX UI 的 backgroundImage 渲染不受父元素 opacity 影响。
+    这与 CSS 的 opacity 继承行为不同。
+
+  修复:
+    必须直接在带 backgroundImage 的元素自身设置 opacity=0。
+    使用 WillHide 屏幕生命周期钩子统一处理。
+
+  教训:
+    屏幕退出清理检查清单:
+    ① backgroundImage 元素 → SetStyle opacity=0
+    ② NanoVG Widget → SetEnabled(false)
+    ③ 打开的 Modal/Overlay → Close()+Destroy() (pcall包裹)
+    ④ 定时器/延迟调用 → 取消
+
+==============================
+  G-17: NanoVG Widget 隐藏必须用 SetEnabled
+==============================
+
+  严重度: 🟡 中等
+
+  现象:
+    NanoVG Widget 设 opacity=0 后仍然渲染。
+
+  根因:
+    NanoVG Widget 的 Render() 只检查 self.enabled_,不读取 opacity 样式。
+
+  修复:
+    ```lua
+    widget:SetEnabled(false)  -- 隐藏
+    widget:SetEnabled(true)   -- 显示
+    ```
+    ⚠️ 注意: SetEnabled(false→true) 可能触发重建/重绘导致内容丢失。
+    优先方案: 不禁用 NanoVG,用其他手段(如预定位+fadein)遮蔽。
+
+==============================
+  G-18: string.format("%d", float) 崩溃
+==============================
+
+  严重度: 🔴 严重 (每帧报错)
+
+  现象:
+    "bad argument to 'format' (number has no integer representation)"
+
+  根因:
+    Lua 5.4 严格区分 integer 和 float。%d 不接受 float,即使值是 270.0。
+
+  修复:
+    ```lua
+    -- ❌ 永远不要用
+    string.format("%d", value)
+    string.format("%02d", seconds)
+
+    -- ✅ 永远用
+    string.format("%.0f", value)
+    string.format("%02.0f", seconds)
+    ```
+
+  常见 float 来源:
+    Slider 返回值、JSON 解码值、除法结果、eventData:GetFloat()
+
+  教训:
+    代码中搜索所有 %d,全部替换为 %.0f。这个错误反复出现。
+
+==============================
+  G-19: pairs() 迭代顺序不确定
+==============================
+
+  严重度: 🔴 严重 (种子确定性破坏)
+
+  现象:
+    同一种子在不同运行中产生不同结果。
+
+  根因:
+    pairs() 遍历 hash 表顺序不确定。
+
+  修复:
+    收集键 → table.sort → ipairs 确定性迭代。
+
+  教训:
+    凡需确定性的地方(种子系统、存档等),一律用 ipairs 或排序后遍历。
+
+==============================
+  G-20: 模块级状态跨场景残留
+==============================
+
+  严重度: 🟡 中等
+
+  现象:
+    第二场战斗/第二个场景中,模块级变量残留旧值导致行为异常。
+
+  修复:
+    有状态的模块都需提供 Reset() 函数,在场景初始化时调用。
+
+  教训:
+    模块级变量在单例模块中会跨场景保留。典型信号: "第二次异常"。
+
+==============================
+  G-21: 模块级状态首次加载零值边界
+==============================
+
+  严重度: 🟡 中等
+
+  现象:
+    首次加载异常(如拍点重叠),第二次正常。
+
+  根因:
+    模块级 table 数值字段初始值为 0,做除法时分母为 0。
+
+  修复:
+    totalDuration=0 时用 fallback(如均匀分布)。
+
+  教训:
+    "第一次异常、第二次正常" = 模块级状态残留了上次的非零值。
+    依赖这些值做除法/乘法时,必须处理零值。
+
+==============================
+  G-22: WASM 中 Lua userdata ≠ 有效 C++ 对象
+==============================
+
+  严重度: 🔴 严重 (崩溃)
+
+  现象:
+    Android 手机端随机崩溃: "memory access out of bounds"
+
+  根因:
+    C++ 对象被释放后,Lua userdata 仍然存在,~=nil 检查通过,
+    但访问属性时底层内存已释放。
+    高危场景: 每帧访问的音频/渲染组件,移动端后台切换。
+
+  修复:
+    ```lua
+    local function safeSource()
+        if not handle or not handle.source then return nil end
+        local ok, _ = pcall(function() return handle.source.gain end)
+        if not ok then
+            handle = nil  -- 清理悬垂引用
+            return nil
+        end
+        return handle.source
+    end
+    ```
+
+  教训:
+    WASM 中 pcall 探测性读取一个轻量属性,失败则判定已释放。
+
+==============================
+  G-23: os.time() 在沙箱环境不可用
+==============================
+
+  严重度: 🔴 严重 (崩溃)
+
+  修复:
+    pcall 包裹 os.time(),失败返回 0。
+
+  教训:
+    跨平台代码中 os.* 系列函数都应做兼容性保护。
+    os.clock / os.date 可用,但 os.time 在某些平台不可用。
+
+==============================
+  G-24: iOS TapTap 容器 dt 减半
+==============================
+
+  严重度: 🔴 严重 (全游戏速度减半)
+
+  现象:
+    iOS 上所有动画、倒计时速度变为正常的一半。
+
+  根因:
+    iOS TapTap 容器将 eventData["TimeStep"] 的值减半。
+
+  修复:
+    用 wall-clock 兜底:
+    ```lua
+    local wallDt = time:GetElapsedTime() - (lastWallTime or time:GetElapsedTime())
+    lastWallTime = time:GetElapsedTime()
+    local engineDt = eventData["TimeStep"]:GetFloat()
+    local expectedDt = 1.0 / graphics:GetRefreshRate()
+    local dt = (engineDt < expectedDt * 0.7) and wallDt or engineDt
+    ```
+
+  教训:
+    平台容器可能篡改引擎回调参数。关键时间参数需要独立验证/兜底。
+
+==============================
+  G-25: 跨屏持久化 Widget 的 Detach-before-Destroy
+==============================
+
+  严重度: 🔴 严重 (崩溃: memory access out of bounds)
+
+  现象:
+    屏幕切换时必定崩溃,堆栈指向 YGNodeInsertChild。
+
+  根因:
+    UI.SetRoot(newWidget, true) 递归销毁旧 root 时,连带释放了
+    持久化 Widget 的 Yoga 节点 C++ 内存。Lua 侧引用仍存在(悬垂引用),
+    后续 AttachTo 新 root 时访问已释放内存。
+
+  修复:
+    ```lua
+    if PersistWidget.IsInitialized() then
+        PersistWidget.Detach()  -- 从旧 root 摘除(不销毁)
+    end
+    UI.SetRoot(rootWidget_, true)  -- 安全销毁旧 root
+    if PersistWidget.IsInitialized() then
+        PersistWidget.AttachTo(rootWidget_)  -- 挂载到新 root
+    end
+    ```
+
+  教训:
+    跨 UI 树持久化的 Widget 必须在旧树销毁前 Detach。
+    Widget:Destroy() 会 YGNodeFree + self.node=nil,但 Lua 表仍存在。
+
+==============================
+  G-26: AI 读取图片导致内存爆炸
+==============================
+
+  严重度: 🔴 致命 (项目崩溃1小时)
+
+  现象:
+    让AI用Read工具读取.png图片,导致内存溢出项目崩溃。
+
+  修复:
+    ❌ 绝对禁止AI直接读取图片文件
+    ✅ 用 ls/find 查看文件信息
+    ✅ 用文字描述图片内容
+    ✅ 在资源清单文档中维护图片索引
+
+==============================
+  G-27: 每帧创建 table 导致 GC 压力
+==============================
+
+  严重度: 🟡 中等
+
+  现象:
+    60fps × 2表 = 120表/秒,持续 GC 压力。
+
+  修复:
+    预分配模块级 cachedState_ table,原地更新字段,零分配返回。
+
+  教训:
+    Update/GetState 等每帧调用的函数,不要在内部创建新 table。
+
+================================================================================
+                    经验模式总结 (跨项目通用)
+================================================================================
+
+  【模式1: UI控件状态同步】
+    创建UI控件后,如果默认状态不是"正常可用",必须立即同步视觉。
+    案例: G-02
+
+  【模式2: 消费型状态标志】
+    "读取后自动清除"的标志,要注意多处读取的顺序问题。
+    如果多处需要,改为通知模式或缓存结果。
+
+  【模式3: 人类反应时间】
+    惩罚机制要考虑200-300ms的人类反应极限。
+    快速连续的错误判定需要加冷却窗口。
+
+  【模式4: 特殊字符兼容性】
+    避免依赖特殊Unicode字符,优先用汉字或ASCII。
+    案例: G-03
+
+  【模式5: AI上下文资源管理】
+    大文件(图片/二进制/超长日志)不能直接读入AI上下文。
+    案例: G-26
+
+  【模式6: NanoVG颜色API必须用nvgRGBA()】
+    nvgFillColor/nvgStrokeColor 的参数是颜色对象,不是r,g,b,a数字。
+    案例: G-15
+
+  【模式7: 模块级状态变量的零值边界】
+    首次加载时数值字段为0,做除法时需处理。
+    "第一次异常,第二次正常" = 模块级状态残留。
+    案例: G-21
+
+  【模式8: 语义字段名的主语确认】
+    xxxBlocked/xxxDamaged 等被动语态字段,"谁是主语"容易混淆。
+    修复前必须追溯到数据源确认完整语义。
+
+  【模式9: 阶段切换时序 — 数据与视觉对齐】
+    数据层更新时机和表现层更新时机必须匹配。
+    视觉更新必须有阶段门控(phase guard),避免跨阶段泄露。
+
+  【模式10: SFX key 大小写敏感】
+    音效 key 是字符串匹配。始终通过常量引用,不要手写字符串。
+
+  【模式11: 布尔参数"主语"确认】
+    isPlayer/isEnemy 等参数容易传反。确认"谁是动作执行者"。
+
+  【模式12: 对称机制必须双向实现】
+    玩家和敌方都可能拥有的能力,必须同时实现两个方向。
+    检查清单: 玩家→敌方? 敌方→玩家?
+
+  【模式13: 状态入口守卫】
+    状态变更后,每个消费点独立验证前置条件。
+    不能假设"上游一定会拦截"。
+
+  【模式14: backgroundImage opacity不继承父级】
+    必须在元素自身设置 opacity=0。与 CSS 行为不同。
+    案例: G-16
+
+  【模式15: NanoVG Widget 隐藏用 SetEnabled】
+    不受 opacity 影响,只能用 SetEnabled(false)。
+    案例: G-17
+
+  【模式16: 音频播放时机 — 避开主线程阻塞】
+    播放音效后紧接重型操作(Destroy+Create)会导致卡顿。
+    将音效移到重型操作完成之后。
+
+  【模式17: Lua 5.4 禁止 %d 接收 float】
+    一律用 %.0f 替代 %d。
+    案例: G-18
+
+  【模式18: pairs() 非确定性】
+    需要确定性时,收集键→排序→ipairs。
+    案例: G-19
+
+  【模式19: 模块级状态需要 Reset()】
+    跨场景保留的模块状态必须提供重置机制。
+    案例: G-20
+
+  【模式20: WASM userdata 悬垂引用】
+    C++ 对象释放后 Lua 侧仍存在。pcall 探测。
+    案例: G-22
+
+  【模式21: 竞态窗口 — 两阶段操作之间的外部干扰】
+    阶段1设置标志,阶段2消费并清理。
+    外部事件可能在中间修改前提条件,导致标志永远无法清除。
+    防护: 阶段2失败时提供清理逻辑 + 更高层级守卫 + 超时兜底。
+
+  【模式22: 查找函数必须有 fallback 返回值】
+    "在数组中查找匹配项"的函数,必须处理"未找到"。
+    for 循环结束后变量为 nil,直接返回会导致调用方崩溃。
+
+  【模式23: Button.onClick 在 touchend 触发】
+    需要 touchstart 即时响应时,覆盖 OnPointerDown 实例方法。
+    案例: G-05
+
+  【模式24: translateX 不影响 hit-test】
+    需要指针交互的偏移用 margin,纯视觉动效才用 translate。
+    案例: G-06
+
+  【模式25: SetStyle+transition 跳变 → Animate 替代】
+    入场动画用 Widget:Animate 保证逐帧插值。
+    案例: G-07
+
+  【模式26: opacity=0 仍占 flex 空间】
+    隐藏且不占空间需 height=0+overflow="hidden"。
+    案例: G-08
+
+  【模式27: DMPanel 不受父 opacity 控制 → visibility】
+    nvgGlobalAlpha 在 save/restore 栈内是绝对值,不是乘性叠加。
+    案例: G-09
+
+  【模式28: pointerEvents="none" 是子树级】
+    需要子元素可交互时用 "box-none"。
+    案例: G-10
+
+  【模式29: 高频回调禁止同步 I/O】
+    内存缓存+版本号递增+显式保存。
+    案例: G-11
+
+  【模式30: table.sort 不稳定排序】
+    同 zIndex 元素顺序不确定,必须显式设值。
+    案例: G-12
+
+  【模式31: Detach-before-Destroy】
+    跨 UI 树持久化的 Widget 必须在旧树销毁前摘除。
+    案例: G-25
+
+  【模式32: 平台容器篡改引擎参数】
+    关键参数需要独立时钟源交叉验证。
+    案例: G-24
+
+  【模式33: 弹窗关闭路径遗漏】
+    Modal 有多条关闭路径(按钮/X/遮罩/Escape)。
+    "关闭时必须执行的逻辑"放到 onClose 回调,不要放在某个按钮 onClick 里。
+
+  【模式34: 回调链断裂三防】
+    1. 关键路径上每个 guard return 必须检查是否丢失了回调
+    2. 长回调链用 pcall 保护
+    3. 关键流程转场必须有超时兜底
+
+  【模式35: 修改前验证代码在活跃执行路径上】
+    存在 V1/V2/V3 多版本时,从入口文件追溯确认当前使用哪个版本。
+    改错文件 = 浪费所有工作。
+
+  【模式36: PLL 解耦时钟 — 视觉与音频分离】
+    音频时钟天然不稳定。视觉时钟独立运行,通过速率微调柔性追踪。
+    ±2% 速率变化人眼不可感知,但任何位置跳变都可能被感知。
+
+================================================================================
+                    本项目 (方格屋) 新增 BUG
+================================================================================
+
+--- BUG #P1: UI.QueueOverlay 在 Update 事件中注册的回调不会执行 ---
+
+现象: GridTransition 转场代码运行（日志正常输出），但画面完全不可见
+根因: UI.QueueOverlay() 的时序问题
+  - Update 事件中调用 GridTransition.Render() → 内部调 UI.QueueOverlay(callback)
+  - NanoVGRender 事件开始时，UI.lua:1231 执行 overlayQueue_ = {} 清空队列
+  - 随后消费 overlayQueue（已空）→ callback 永远不会执行
+  时序: Update → QueueOverlay(cb) → NanoVGRender开始 → overlayQueue_={} 清空 → 消费(空)
+
+修复: 不用 UI.QueueOverlay，改用独立 NanoVG context
+  1. nvgCreate(1) 创建独立 context
+  2. nvgSetRenderOrder(ctx, 9999999) 确保在所有UI之上（UI=999990）
+  3. SubscribeToEvent(ctx, "NanoVGRender", handler) 绑定到 context 对象
+  4. handler 内自行 nvgBeginFrame/nvgEndFrame
+
+教训: 
+  - UI.QueueOverlay 只能在 NanoVGRender 事件内部使用（同一帧内注册+消费）
+  - 需要跨事件（Update→Render）的 NanoVG 绘制，必须用独立 context + 独立事件订阅
+  - nvgSetRenderOrder 可以控制多个 NanoVG context 的渲染层级
+
+--------------------------------------------------------------------------------
+BUG #26: 通关回访"等等看"后没有立绘进入 (v0.9.28)
+--------------------------------------------------------------------------------
+现象: 完成所有章节后，HUB 点击"等等看"进入回访对话，场景只有背景和桌面，来访者立绘不出现
+根因: StartRandomRevisit() 直接把 REVISIT.dialogues 的纯文本 lines 赋给 storyBefore，
+      但 BuildStoryUI() 中立绘初始 opacity=0，需要对话行中的 { portrait = "xxx" } 指令触发淡入。
+      回访对话没有立绘指令，所以立绘始终不显示。
+修复: StartRandomRevisit() 构建回访对话时，在 lines 开头插入立绘淡入指令：
+      table.insert(revisitLines, { portrait = ch.art.portrait, effect = "fadeIn" })
+教训:
+  - 任何需要立绘出现的对话，第一行必须包含 { portrait = "路径" } 指令
+  - 临时覆盖 storyBefore 时不要只赋纯文本，要确保场景指令完整
+
+--------------------------------------------------------------------------------
+BUG #27: Android 手机端序章视频加载失败导致游戏卡死 (v0.9.29)
+--------------------------------------------------------------------------------
+现象: Android 10 Chrome/Edge 移动端浏览器，序章视频无法加载，日志报
+      [UrhoXVideo] Error loading video: blob:https://... {"isTrusted": true}
+      游戏卡在序章，无法继续。
+根因: C++ video_bridge.js 用 fetch 获取视频文件后创建 blob URL 传给 HTML5 <video> 元素。
+      部分 Android 移动端浏览器/WebView 不支持 blob URL 视频播放，<video> 触发 error 事件。
+      该错误仅在 JS 层被 console.error 打印，**不会传播到 Lua 层**（VideoPlayer 没有 onError 回调）。
+      PrologueVideo 模块没有超时/降级机制，视频永远不会 ready，游戏卡死。
+      对比：标题页视频有 3 秒超时 → 静态图 fallback；开门视频有 5 秒超时 → 网格转场 fallback；
+      唯独 PrologueVideo 没有任何 fallback。
+修复:
+  1. prologue_video.lua 添加 VIDEO_LOAD_TIMEOUT=3秒超时机制
+  2. videoWidget_ 创建时添加 onReady 回调：视频就绪则取消计时
+  3. StartSegmentA/B 开始时启动计时 (videoLoadTimer_=0)
+  4. Update(dt) 中检测超时：超过 3 秒 → Stop() → 调 callbacks_.onVideoFailed
+  5. main.lua 的 StartSegmentA/B 回调中添加 onVideoFailed：
+     设 videoActuallyWorks_=false → 重新调 BuildStoryUI() → 走 ADV 文字模式
+教训:
+  - WASM 视频播放在移动端不可靠（blob URL 兼容性问题），必须有 fallback
+  - 任何依赖异步资源加载的系统，都必须有超时降级机制
+  - 引擎 VideoPlayer C++ 层没有 onError 回调，Lua 无法得知加载失败，只能用超时检测
+
+--------------------------------------------------------------------------------
+BUG #28: 手机端一次点按触发多次点击（格子变绿后立刻变红）
+版本: v0.9.39 → v0.9.40
+严重度: ★★★★☆
+现象:
+  - 手机端自由练习：点了正确格子，先变绿（正确）再立刻变红（错误）
+  - 设置按钮：点一下，打开后立刻关闭
+  - 导航按钮（"请进"等）：一次点按触发多次切屏
+根因:
+  手机 WebView 中一次手指触摸同时触发两组事件:
+  1. TouchBegin + TouchEnd（触摸事件）
+  2. MouseButtonDown + MouseButtonUp（浏览器模拟的鼠标事件）
+  UI 库的 InputAdapter 对两组事件各自独立处理，每组都产生 PointerDown/PointerUp → OnClick。
+  结果：一次触摸 = 两次 OnClick。
+  格子场景：第一次 OnClick → cell.state="correct"(绿) → currentTarget++
+  第二次 OnClick → 同一 cellIndex，但 currentTarget 已变，cell.value ≠ expectedValue → "wrong"(红)
+修复:
+  1. main.lua 模块级添加 clickDebounce(key) 工具函数，250ms 内同 key 重复点击被忽略
+  2. HandleCellClick 加 clickDebounce("cell_" .. cellIndex)
+  3. 所有覆盖层（暂停菜单/设置/存读档/跳关）的点击空白关闭加防抖
+  4. 所有按钮工厂（MakePauseButton/makeTitleTextBtn）统一加防抖
+  5. 导航按钮（请进/开始练习/返回等）逐一加防抖
+  6. prologue_video.lua 的 HandleClick 也独立加防抖
+  共覆盖 20+ 个 onClick 位置
+教训:
+  - 手机 WebView = Touch 事件 + 模拟 Mouse 事件，必须在应用层做防抖
+  - UI 库 InputAdapter 没有内置去重（urhox-libs 只读无法改），只能在业务层加
+  - 250ms 防抖窗口足够过滤模拟鼠标（通常 ~50ms 延迟），又不影响正常快速连点
+追加修复(v0.9.41):
+  防抖不能覆盖所有情况（时序问题），在 Grid.HandleClick 中增加第二层防御：
+  - cell.state == "correct" 时返回 "ignore" 而非 "wrong"（已点对的格子不算错）
+  - HandleSpreadClick 同样处理
+  - HandleCellClick 终幕分支也改为 "ignore"
+  - HandleCellClick 中增强诊断日志: val/expected/state/target 全量打印
+
+BUG #29: 电脑端视频消失（isMobileWeb_ 检测误判）
+版本: v0.9.38 → v0.9.41
+严重度: ★★★★★
+现象:
+  - 电脑端（Mac Retina）视频不显示，直接跳过
+  - 序章和标题页视频全部被跳过
+根因:
+  v0.9.38 引入 isMobileWeb_ 检测，条件为 `dpr >= 2 OR logicalW < 600`
+  Mac Retina 屏幕 DPR=2，逻辑宽度 1440+，OR 条件导致桌面也匹配为"手机 Web"
+  手机 Web 模式下 StartVideoPreload() 跳过所有视频预加载 → 视频不可用
+修复:
+  将 OR 改为 AND：`dpr >= 2 AND logicalW < 600`
+  必须同时满足高 DPR 和小屏幕才判定为手机 Web
+教训:
+  - 多条件判断用 OR 时要警惕每个条件单独为真的场景
+  - Mac Retina DPR=2 是常见值，不能单独用 DPR 判断移动端
+  - 改完检测逻辑要在所有目标平台测试
+
+BUG #30: 序章视频有声音（预加载播放器未静音）
+版本: v0.9.43 → v0.9.44
+严重度: ★★★★
+现象:
+  - 序幕视频播放时，视频本身的音频会播放出来
+  - 多段视频切换时，多个视频片段的音频混在一起
+  - 用户期望：视频全部静音，只保留BGM
+根因:
+  第一层(v0.9.43已修)：SetState 序章 StopBGM() 导致BGM不播
+  第二层(v0.9.44修)：VideoPlayer widget 的 muted=true 只影响初始播放器实例
+  预加载系统通过 VideoPlayer:new() 创建的 C++ 播放器实例默认不静音
+  预加载→swap 时，新播放器替换进 widget 后绕过了 muted 属性
+  涉及 5 个位置：
+  1. main.lua preloadTitlePlayer_ = VideoPlayer:new()
+  2. main.lua preloadProloguePlayer_ = VideoPlayer:new()
+  3. prologue_video.lua ensurePreloadPlayer() 中 VideoPlayer:new()
+  4. prologue_video.lua swapPreloadedPlayer() 中旧播放器回收为预加载器
+  5. prologue_video.lua StartSegmentA() 中外部预加载播放器 swap 进 widget
+修复:
+  v0.9.43: 删除 StopBGM() 特判，恢复BGM播放
+  v0.9.44: 所有 VideoPlayer:new() 后立即调用 SetMuted(true)
+           所有播放器 swap 点确保新/旧播放器都 SetMuted(true)
+教训:
+  - Widget 属性(muted=true)和底层 C++ 对象状态是独立的
+  - 预加载-swap 模式下，每个新建的播放器实例都要显式设置状态
+  - 不能依赖 widget 属性自动传递到 swap 进来的新播放器
+
+BUG #31: 小北终幕可以乱序点击（终幕分支条件过宽）
+版本: v0.9.43
+严重度: ★★★★
+现象:
+  - 小北（第二章）终幕方格可以任意顺序点击
+  - 设计意图：只有老张（keyword类型）终幕允许乱序
+根因:
+  HandleCellClick 终幕判断条件为 `gridType ~= "poetry"`
+  老张 gridType="keyword"、小北 gridType="classic"、苏晚 gridType="poetry"
+  "不是poetry"这个条件让 keyword 和 classic 都走了乱序分支
+修复:
+  改为 `gridType == "keyword"`，只有老张的 keyword 终幕走乱序
+  小北 classic 终幕走标准 Grid.HandleClick 顺序判定
+教训:
+  - 排除法（!= X）容易漏掉新增类型，精确匹配（== Y）更安全
+  - 特例逻辑用精确匹配，通用逻辑用排除法
+
+BUG #32: 手机端终幕文本框裁切（边距不足）
+版本: v0.9.43
+严重度: ★★★
+现象:
+  - 手机端方格关卡下方的剧情描述文本框，字多时两侧边缘被裁掉
+根因:
+  finaleResponseBox width="85%"，paddingHorizontal=16
+  在小屏手机上 85% 的宽度减去少量内边距后文本仍接近容器边缘
+  Label 没有 flexShrink，超长行不收缩
+修复:
+  - 增加 maxWidth = screenLogicalW - 100（两侧各留50px保留区）
+  - paddingHorizontal 从 16 增加到 24
+  - Label 增加 flexShrink = 1
+  - 底部 characterQuote 同步加入 whiteSpace="normal" + maxWidth 约束
+教训:
+  - 手机端文本容器要考虑极端屏幕宽度，设 maxWidth 绝对值兜底
+  - 百分比宽度 + 绝对 maxWidth 双重约束最稳妥
+
+BUG #33: 自由练习手机端已点绿格子显灰 + 重复点击变红
+版本: v0.9.45 → v0.9.46（架构重构彻底修复）
+严重度: ★★★★★
+现象:
+  v0.9.45: 自由练习模式中，已经点绿的格子再点一次会变红（电脑复现）
+  v0.9.45→手机: 完成后大部分格子显灰而非绿色（仅最后一个格子保持绿色）
+  关卡模式手机电脑均正常
+根因（深层）:
+  1. 自由练习使用 onPointerDown 事件驱动颜色（事件驱动型）
+     关卡模式使用 onClick + Grid.RefreshUI 状态驱动颜色（状态驱动型）
+  2. 手机 WebView 一次轻触会触发 touch + 模拟 mouse 两次事件:
+     第一次 touch → onPointerDown 设灰 → onClick 走逻辑设绿 ✓
+     第二次 mouse → onPointerDown 又设灰覆盖绿色 → onClick 判断 state=="correct" return → 留灰 ✗
+  3. 最后一个格子（#25）因 freePlayComplete_=true 阻断第二次 onPointerDown → 保持绿色
+  4. Grid.CreateUI 的 onClick 内部已有 state=="correct" 保护，天然免疫双击
+修复（v0.9.46 架构重构）:
+  彻底弃用自由练习的独立实现，完全复用关卡的 Grid 触摸反馈架构:
+  1. BuildFreePlayUI → 用 Grid.CreateUI 构建格子（onClick 而非 onPointerDown）
+  2. OnFreePlayCellClick → 走 Grid.HandleClick + clickDebounce 防抖
+  3. UpdateFreePlay → Grid.Update(flashTimer) + Grid.RefreshUI(状态驱动颜色)
+  4. 移除 freePlayWrongFlashes_/freePlayCellLabels_/freePlayNextNum_ 废弃变量
+  5. "再来一次" → 重新调用 BuildFreePlayUI 重建整个页面
+教训:
+  - 事件驱动颜色在移动端 WebView 有双击问题，状态驱动颜色天然幂等免疫
+  - 同一游戏内两处实现相同功能 = 两份独立维护的 bug。必须复用核心模块
+  - 修 UI bug 先看事件模型（onPointerDown vs onClick），再看状态管理

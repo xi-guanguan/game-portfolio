@@ -1,0 +1,2870 @@
+================================================================================
+              节拍前夜 (Beat Eve) - BUG修复经验库
+================================================================================
+
+更新日期: 2026-03-04
+版本: v3.7
+用途: 记录所有BUG的现象、根因和修复方案,避免重复踩坑
+
+⚠️ AI 自动维护规则:
+   - 修复BUG后,如果有普遍性教训,在本文档登记
+   - 按类别索引,方便快速查找
+   - 重点记录"根因"和"教训",不仅仅是修复步骤
+
+================================================================================
+                    快速索引 (按类别)
+================================================================================
+
+  【UI/交互类】
+    BUG-0  Modal.Confirm 弹窗卡死 → 用标准 Modal + Open()/Close()
+    BUG-1c 按钮创建时视觉未同步disabled状态 → Create末尾手动同步
+    BUG-1d Unicode字符渲染为方框 → 改用汉字
+    BUG-27 跟拍/技能按钮触控延迟 → Button.onClick在touchend触发,改为覆盖OnPointerDown
+    BUG-31 Tooltip tier标签显示英文 → 添加TIER_CN中英映射表
+    BUG-32 装备面板悬停检测偏移一格 → translateX不影响hit-test,改用marginLeft
+    BUG-35 EventScreen选项位移 → 结果面板推挤淡出选项,optionsPanel height=0收缩
+    BUG-36 意图"?"图标冗余 → 准备阶段"意图:?"是旧版冗余代码,统一为"敌方意图未知..."
+    BUG-40 WillHide遗漏backgroundImage+NanoVG Widget → 逐一SetStyle/SetEnabled
+    BUG-40b 存档加载失败静默开新游戏 → Modal对话框提供重试/新游戏选择
+    BUG-41 RewardScreen安可回复显示错误数值 → 硬编码*6改为SkillData动态读取
+    BUG-43 PerfMonitor跨屏切换use-after-free → Detach-before-Destroy模式
+    BUG-52 休息结果卡文字暗淡 → zIndex=0不稳定排序,遮罩覆盖内容,显式zIndex=1
+    BUG-47 TutorialEventScreen选择框提前出现 → DMPanel绕过父opacity,改用visibility
+    BUG-48 UIEditOverlay覆盖层无法交互 → pointerEvents="none"跳过子元素,改box-none
+    BUG-49 MaterialEditOverlay滑块/Toggle极大延迟 → UMC.set()每帧同步写磁盘,改setQuiet
+    BUG-50 切屏过渡幕布图标缩放跳变 → UI坐标空间切屏后变化,nvgScale补偿
+    BUG-51 TP材质切换后参数不生效 → 3处根因:isTexturedPipeline误判/pipeline toggle类型错/dmOpts残留
+    BUG-53 图片染色调不动(dmOpts浅合并覆盖) → setImgTintOpt读-合并-写回完整dmOpts
+    BUG-61 PC端跟拍按钮鼠标点击区域偏移 → 布局参数手算中心坐标+圆形碰撞检测
+    BUG-65 DMPanel面板opacity=0无法隐藏(模式54再现) → 改用visibility
+    BUG-71 卡牌字号统一后图鉴仍显示旧字号 → DataOverride云端残留覆盖,FSC.Get改为linked key从baseKey动态计算
+    BUG-72a 轮盘动画基调位置与技艺栏不一致 → BattleLoadoutIcons添加sortKeynoteFirst排序
+    BUG-72b 技艺栏tooltip缺少词条显示 → _FormatItemTooltipLines增加SkillData.GetKeywords()
+    BUG-72c 弃赛/暂避锋芒按钮导航卡死 → clientScore回调不保证触发,改为本地同步+云端fire-and-forget
+    BUG-73  transition首帧闪烁(末态闪现) → 不用transition,改逐帧手动插值+延迟创建
+
+  【全局组件/生命周期类】
+    BUG-63 RegisterGlobalComponent组件切屏后残留 → 显式调用Hide()
+
+  【i18n/本地化类】
+    BUG-64 T()的default参数误用显示"[key]" → 确保key存在于JSON+移除错误params
+
+  【节拍/跟拍类】
+    BUG-1  跟拍乱按无惩罚 → 三状态判定机制
+    BUG-2  节拍前3拍无提示音 → newBeatReached消费位置错误
+    BUG-3  漏拍后连锁抢拍 → missCooldown 0.3s
+    BUG-45 漏拍不显示MISS文字(中间状态框) → onMiss回调缺少showFeedback
+
+  【逻辑/文字类】
+    BUG-1b 返回标题残留message横幅 → 不传message参数
+    BUG-4  漏拍vs超时反馈不明确 → 增加reason参数区分
+    BUG-5  暂停菜单过小 → 升级size到md
+
+  【渲染类】
+    BUG-6  NanoVG颜色缺少nvgRGBA() → Widget静默不渲染
+    BUG-44 string.format("%d", float) 崩溃 → Lua 5.4 禁止 %d 接收浮点数,一律用 %.0f
+
+  【地图生成类】
+    BUG-7  多样性检查覆盖固定约束 → 排除fixedIndices节点
+
+  【节拍/渲染类】
+    BUG-8  首次加载拍点重叠 → totalDuration=0时用均匀分布
+
+  【逻辑/语义类】
+    BUG-9  防御特效目标反转 → 追溯字段语义确认"谁是主语"
+
+  【逻辑/时序类】
+    BUG-10 敌方意图图标闪烁 → 意图更新限制在show_intent阶段
+
+  【音效/资源类】
+    BUG-11 奏音效丢失 → SFX key命名不一致(大小写敏感)
+    BUG-25 技艺乐器图标纹理44处缺失 → icon字段引用不存在路径,清空为""用文字fallback
+    BUG-60 Sound.length对OGG返回2.0s(不准) → 硬编码ffprobe实测值
+
+  【逻辑/参数类】
+    BUG-12 敌方攻击特效方向错误 → isPlayer布尔参数传反
+    BUG-16 relicParam参数名与InstrumentData不匹配 → DataOverride调参失效
+    BUG-13 蓄力打断不对称 → 对称机制只实现了单方向
+    BUG-14 淘汰后0血进新关卡 → 状态入口缺少前置条件守卫
+
+  【技艺逻辑类】
+    B1     轮指触发模式未修复 → 自引用计数器陷阱(✅已修复 v0.13.6 tremoloFired)
+    B2     共鸣三个子问题 → 关闭-非BUG(✅v0.13.6 设计如此)
+
+  【种子/确定性类 (Phase 5.2)】
+    BUG-P5.2-1  pairs()非确定性迭代破坏种子系统 → 收集键→sort→ipairs
+    BUG-P5.2-2  即兴buff在使用前被清除 → 保留damage/defense到结算
+    BUG-P5.2-3  模块状态跨战斗残留 → 添加Reset()函数
+    BUG-P5.2-4  os.time()无保护崩溃 → pcall包裹
+
+  【性能优化 (Phase 5.2)】
+    PERF-1  RhythmEngine.GetState 120表/秒 → 预分配cachedState_
+    PERF-3  EnemyData.GetByTier 每次重建数组 → tierCache_预计算
+    PERF-4  MapGraphWidget nodeMap每帧重建 → 缓存+脏标志
+
+  【警告修复 (Phase 5.2)】
+    WARN-1  音量5.0笔误→0.5 (3处)
+    WARN-2  未用变量shield
+    WARN-3  未用函数IsLandscape
+
+  【屏幕转场类】
+    BUG-15 backgroundImage不继承父级opacity → WillHide钩子+直接设置元素opacity
+
+  【V2战斗系统类】
+    BUG-17 AudioManager.BGM.BOOM常量未定义 → 复查发现已定义, 非BUG (已关闭)
+    BUG-18 RhythmTrackV2 combo miss时未重置 → V1/V2均已修复, miss时comboCount_归零 (已修复)
+    BUG-19 RhythmEngineV2.GetCurrentSegment nil崩溃 → 防御性nil检查 (已修复)
+
+  【单例/生命周期类】
+    BUG-20 DialogueModal单例状态泄漏 → 屏幕Destroy中调用Reset()
+    BUG-21 DialogueModal.Update双重调用 → 删除execution分支重复调用
+
+  【参数名不匹配类】(扩展BUG-16)
+    BUG-22 electronic_drums correctionChance→correctChance
+    BUG-23 custom_mic reflectDmg→counterDmg + counterpoint 66%→50%
+
+  【教学/竞态类】
+    BUG-24 教学战斗inputBlocked竞态死锁 → 三层防护(OnBeforeRound/Update/else兜底)
+    BUG-37 教学战击杀后不跳转奖励 → _PauseAndBubble静默丢回调+回调链无pcall+无超时兜底
+
+  【UI/弹窗关闭类】
+    BUG-38 横屏提醒弹窗关不掉 → Modal缺onClose回调,X/遮罩关闭不标记已读,下次仍弹
+
+  【AI工作流类】
+    CRASH-1 AI读取图片导致内存爆炸 → 禁止直接读取图片文件
+
+  【性能/视觉类】
+    BUG-28 律动条拍点移动顿挫感 → 音频timePosition阶梯式更新,帧间插值平滑
+
+  【移动端适配类】
+    BUG-29 fullscreen Modal关闭按钮被TapTap 3点菜单遮挡 → Settings.ModalSize()降级
+
+  【WASM/跨平台崩溃类】
+    BUG-P5.2-4 os.time()无保护崩溃 → pcall包裹
+    BUG-30 WASM memory access out of bounds → safeSource() pcall探测已释放C++对象
+
+  【引擎线程类】
+    BUG-62 Twemoji线程报错(10次) → LOG_NONE 3秒窗口静默 ⚠️ 启动期盲区见详细记录
+
+================================================================================
+                    详细记录
+================================================================================
+
+==============================
+  BUG-0: Modal.Confirm 弹窗卡死
+==============================
+
+  严重度: 🔴 严重 (完全阻断游戏)
+  发现日期: 2026-02-14
+  影响范围: MapScreen 点击关卡节点后
+
+  现象:
+    标题→地图→点击关卡节点→弹出确认弹窗→所有按钮无响应→只能刷新
+
+  根因:
+    UI.Modal.Confirm 创建时 isOpen=true,但从未调用 Open()/PushOverlay()。
+    Modal 不在 overlayStack_ 中,但 HitTest 仍然捕获所有输入,
+    导致按钮事件路由失败。
+
+  修复方案:
+    改用标准 Modal 模式:
+    1. 创建时 isOpen 默认 false
+    2. AddChild 到父容器
+    3. 需要显示时调用 Open()
+    4. 与 TitleScreen/BattleScreen 的 Modal 用法保持一致
+
+  教训:
+    �� 不要用 UI.Modal.Confirm()！
+    始终用 UI.Modal{...} + Open()/Close() 标准模式。
+    Modal.Confirm 的 PushOverlay 机制有缺陷。
+
+==============================
+  BUG-1: 跟拍乱按无惩罚
+==============================
+
+  严重度: 🟡 中等 (影响游戏平衡)
+  发现日期: 2026-02-14
+  影响范围: 战斗跟拍阶段
+
+  现象:
+    玩家疯狂连点跟拍按钮,总能在判定窗口内命中,无任何miss惩罚。
+
+  根因:
+    (a) 跟拍按钮仅在判定窗口内可点击,点到必中
+    (b) Hit()在窗口外点击无任何惩罚
+
+  修复方案:
+    重写 RhythmEngine 为三状态判定:
+    - 每拍三状态: pending → hit/miss
+    - 窗口外点击 = 抢拍miss
+    - 光标过窗口未点 = 漏拍miss
+    - 任意一拍miss → 本回合跟拍失败
+    - 跟拍按钮全程可点(不再仅窗口内启用),由引擎判定结果
+
+  教训:
+    跟拍判定的核心是"惩罚错误输入",而不仅仅是"奖励正确输入"。
+    按钮的 enabled/disabled 不应该作为判定窗口的控制手段。
+
+==============================
+  BUG-2: 节拍前3拍无提示音
+==============================
+
+  严重度: 🟡 中等 (影响游戏体验)
+  发现日期: 2026-02-14
+
+  现象:
+    只有第4拍到达时播放节拍提示音,前3拍无音效。
+
+  根因:
+    newBeatReached 的消费逻辑在 GetState() 内部。
+    调用顺序: RhythmEngine.Update → UpdateRhythmButton(内部调GetState())
+    → BattleScreen.Update(再调GetState())。
+    UpdateRhythmButton 内的 GetState() 已经消费了 newBeatReached,
+    BattleScreen.Update 拿到的永远是 nil。
+
+  修复方案:
+    在 BattleScreen rhythm 阶段直接调用 GetState() 检查 newBeatReached,
+    调整调用顺序确保音效播放在消费前。
+
+  教训:
+    "消费型"状态标志(读取后自动清除)要注意调用顺序。
+    如果多处需要读取同一个消费型标志,需要改为"通知型"或缓存结果。
+
+==============================
+  BUG-3: 漏拍后连锁抢拍
+==============================
+
+  严重度: 🟢 轻微 (影响手感)
+  发现日期: 2026-02-14
+
+  现象:
+    漏拍(miss)后玩家惯性点击,立即导致下一拍也miss(抢拍)。
+
+  根因:
+    miss后无冷却窗口,玩家来不及反应就触发了下一拍的抢拍判定。
+
+  修复方案:
+    RhythmEngine 新增 missCooldown 机制:
+    miss后 0.3s 内的点击被忽略(返回nil,不触发新的miss)。
+
+  教训:
+    人类反应时间约 200-300ms。对"错误操作"的惩罚需要考虑
+    玩家的物理反应限制,加入合理的冷却窗口。
+
+==============================
+  BUG-1b: 标题页残留横幅
+==============================
+
+  严重度: 🟢 轻微 (视觉问题)
+  发现日期: 2026-02-14
+
+  现象:
+    从地图返回标题页时,"开始比赛"上方显示多余的"返回标题"文字横幅。
+
+  根因:
+    MapScreen返回标题时传了 message="返回标题",TitleScreen 将其显示为横幅。
+
+  修复:
+    MapScreen/BattleScreen 返回标题时不再传 message 参数。
+
+  教训:
+    屏幕切换时传递的参数要谨慎,避免副作用。
+
+==============================
+  BUG-1c: 技能按钮初始视觉
+==============================
+
+  严重度: 🟢 轻微 (视觉问题)
+  发现日期: 2026-02-14
+
+  现象:
+    刚进战斗,四个技能按钮看起来是亮的(虽然点不了)。
+
+  根因:
+    按钮创建时 disabled=true 但 opacity 默认1.0,视觉未灰掉。
+
+  修复:
+    Create 末尾调用 SetActionButtonsEnabled(false) 同步视觉状态。
+
+  教训:
+    UI控件创建后,如果默认状态非"可用",要立即同步视觉表现。
+    disabled 属性和视觉样式(opacity等)是两回事。
+
+==============================
+  BUG-1d: 意图图标显示方框
+==============================
+
+  严重度: 🟢 轻微 (视觉问题)
+  发现日期: 2026-02-14
+
+  现象:
+    敌方意图badge前显示小方框(unicode字符 ♩⚔◈ 渲染失败)。
+
+  修复:
+    INTENT_ICONS 改为汉字(音/奏/鸣/静),与技能按钮一致。
+
+  教训:
+    UrhoX/NanoVG 对特殊Unicode字符(音乐符号、武器符号等)支持不完善。
+    优先使用汉字或常见ASCII字符,避免依赖特殊Unicode。
+
+==============================
+  BUG-4: 漏拍vs超时反馈不明确
+==============================
+
+  严重度: 🟢 轻微 (用户体验)
+  发现日期: 2026-02-14
+
+  现象:
+    跟拍失败和行动超时都只显示"仅敌方行动",玩家无法区分原因。
+
+  修复:
+    ResolveEnemyOnly 新增 reason 参数:
+    - "rhythm_fail" → "跟拍失败! 仅敌方行动"
+    - "action_timeout" → "未选择行动! 仅敌方行动"
+
+  教训:
+    玩家需要明确的失败反馈来改进操作。
+    同一个结果(仅敌方行动)如果有不同原因,必须区分展示。
+
+==============================
+  BUG-5: 暂停菜单过小
+==============================
+
+  严重度: 🟢 轻微 (用户体验)
+  发现日期: 2026-02-14
+
+  修复:
+    升级 size="sm"(320x400) → size="md"(480x600),
+    按钮宽240高50,字号放大,间距加大。
+
+==============================
+  CRASH-1: AI读取图片内存爆炸
+==============================
+
+  严重度: 🔴 致命 (项目崩溃1小时)
+  发现日期: 2026-02-15
+  影响范围: 开发环境(TapTap Maker)
+
+  现象:
+    让AI用Read工具读取.png图片,至少3次导致内存溢出,
+    一次严重事故导致项目崩溃1小时无法使用。
+
+  根因:
+    图片文件体积大(几百KB~几MB),读入AI上下文后占满token窗口,
+    导致AI无法正常响应,进而触发项目环境崩溃。
+
+  修复/规避:
+    ❌ 绝对禁止AI直接读取图片文件
+    ✅ 用 ls/find 查看文件信息
+    ✅ 用文字描述图片内容
+    ✅ 在资源清单文档中维护图片索引
+
+  崩溃恢复:
+    关闭项目 → 等待自动关机 → 重新打开
+
+  教训:
+    AI上下文是稀缺资源。大文件(图片/二进制)绝不能直接读入。
+    建立资源清单文档作为图片管理的替代方案。
+
+==============================
+  BUG-6: NanoVG颜色参数缺少nvgRGBA()
+==============================
+
+  严重度: 🔴 严重 (整个Widget不渲染)
+  发现日期: 2026-02-15
+  影响范围: MapGraphWidget 地图渲染
+
+  现象:
+    地图界面只有背景图,所有节点和连线不显示,无任何报错。
+
+  根因:
+    nvgFillColor/nvgStrokeColor 的第二个参数必须是 nvgRGBA() 返回的颜色对象。
+    错误写法: nvgFillColor(nvg, 255, 0, 0, 255) — 传入了4个数字
+    正确写法: nvgFillColor(nvg, nvgRGBA(255, 0, 0, 255)) — 传入颜色对象
+    错误调用在Render()第一个颜色调用处就异常,导致整个Widget静默失败。
+
+  修复方案:
+    所有 nvgFillColor/nvgStrokeColor 调用都用 nvgRGBA() 包裹颜色参数。
+    建议创建 rgba(c) 辅助函数简化调用。
+
+  教训:
+    ❌ nvgFillColor(nvg, r, g, b, a) — 这不是合法的调用方式！
+    ✅ nvgFillColor(nvg, nvgRGBA(r, g, b, a))
+    对比其他能正常渲染的Widget(如TitleBackgroundWidget)确认正确用法。
+
+==============================
+  BUG-7: 多样性检查覆盖固定约束
+==============================
+
+  严重度: 🟡 中等 (破坏生成规则)
+  发现日期: 2026-02-15
+  影响范围: MapGenerator 节点类型分配
+
+  现象:
+    Layer 7/10 的固定约束节点(休息/精英)偶尔被多样性检查替换为其他类型。
+
+  根因:
+    多样性检查发现同层全部相同类型后,随机选一个节点修改,
+    没有排除 fixedIndices 中的固定约束节点。
+
+  修复方案:
+    多样性检查只从非固定约束节点(不在fixedIndices中)中选择修改目标。
+    如果所有节点都是固定的,跳过多样性检查(约束优先)。
+
+  教训:
+    后处理步骤(如多样性检查)必须尊重前序步骤建立的约束。
+    维护一个 fixedIndices 集合,在所有后续修改中排除。
+
+==============================
+  BUG-8: 首次加载战斗拍点重叠
+==============================
+
+  严重度: 🟡 中等 (首次进入战斗时视觉异常)
+  发现日期: 2026-02-16
+  影响范围: RhythmTrackWidget 拍点渲染
+
+  现象:
+    第一次进入游戏的第一场战斗,"等待开始"阶段底部4个拍点全部叠在一起。
+    退出战斗后再次进入则正常。仅首次加载时出现。
+
+  根因:
+    RhythmEngine 的 state_ 是模块级变量, 初始值 beatDuration=0, totalDuration=0。
+    RhythmTrackWidget.Render() 计算拍点位置:
+      beatFrac = ((i-0.5) * beatDuration) / totalDuration
+    当 beatDuration=0 时, 分子为0, beatFrac=0, 所有拍点渲染在同一x坐标。
+
+    第二次进入不复现原因: state_ 是模块级table, Start()只修改部分字段,
+    beatDuration 保留了上次战斗的非零值(0.8s)。
+
+  修复方案:
+    totalDuration=0 时使用均匀分布作为 fallback:
+    ```lua
+    if rs.totalDuration > 0 then
+        beatFrac = ((i - 0.5) * rs.beatDuration) / rs.totalDuration
+    else
+        beatFrac = (i - 0.5) / renderBeatCount
+    end
+    ```
+
+  教训:
+    模块级状态变量在引擎首次加载时为初始值(通常是0/nil)。
+    依赖这些值做除法/乘法运算时, 必须处理零值边界条件。
+    "第二次正常、第一次异常"是模块级状态残留的典型信号。
+
+==============================
+  BUG-9: 防御特效目标反转
+==============================
+
+  严重度: 🟢 轻微 (视觉方向错误)
+  发现日期: 2026-02-16
+  影响范围: BattleResolver 防御特效 (ResolveBattle + ResolvePianoDual)
+
+  现象:
+    敌方执行防御时, 防御特效显示在玩家一侧而非敌方一侧。
+
+  根因:
+    字段语义误读:
+    - enemyBlocked = "敌方执行了防御"(敌方是主语) → 特效应显示在enemy
+    - playerBlocked = "玩家的攻击被完全吸收"(仅与enemyBlocked同时设置)
+
+    错误代码将 enemyBlocked 映射到 PlayDefendEffect("player"),
+    playerBlocked 映射到 PlayDefendEffect("enemy"), 方向完全反转。
+
+    ResolvePianoDual 中也有同样的映射错误。
+
+    另外, playerBlocked 从不独立设置(永远伴随enemyBlocked),
+    所以 "if playerBlocked and not enemyBlocked" 分支是死代码。
+
+    玩家防御敌方攻击的特效由护盾吸收系统(absorbed > 0)单独处理,
+    不经过 blocked 字段。
+
+  修复方案:
+    1. ResolveBattle: 删除死分支, 仅保留:
+       if result.enemyBlocked then PlayDefendEffect("enemy") end
+    2. ResolvePianoDual: 修正映射:
+       if result1.enemyBlocked or result2.enemyBlocked then
+           PlayDefendEffect("enemy")
+       end
+
+  教训:
+    语义字段名(enemyBlocked/playerBlocked)容易引起"主语"混淆。
+    修复前必须追溯到数据源(BattleLogic.Resolve)确认字段的完整语义:
+    谁是动作执行者(主语) vs 谁是动作承受者(宾语)。
+    特别是"blocked"这种被动语态词, "enemy blocked"可以理解为
+    "敌方被挡住"或"敌方执行了挡住", 必须看源码确认。
+
+==============================
+  BUG-10: 敌方意图图标闪烁
+==============================
+
+  严重度: 🟡 中等 (视觉干扰, 泄露下回合信息)
+  发现日期: 2026-02-16
+  影响范围: BattleScreen 意图badge (IntentBadge)
+
+  现象:
+    回合结算(result阶段)结束切换到show_intent阶段的瞬间,
+    敌方意图图标短暂闪烁显示下回合的真实意图,然后才进入
+    正常的意图展示动画。玩家可利用此闪烁提前获知敌方行动。
+
+  根因:
+    1. AI决策(EnemyAI.Decide)在result阶段末尾执行,已经将
+       enemyIntent写入battleState
+    2. BattleScreen.Update()中意图图标的更新逻辑在每帧无条件执行,
+       不受当前阶段限制
+    3. result→show_intent过渡期间:
+       - battleState.enemyIntent已经是新值(下回合意图)
+       - 但show_intent阶段的遮挡动画尚未开始
+       - 导致1-2帧内直接显示了真实意图图标
+
+  修复方案:
+    将意图图标更新逻辑限制在show_intent阶段内执行:
+    仅当 phase == "show_intent" 时才更新意图badge的图标和文字。
+    其他阶段保持上一次的显示状态不变。
+
+  教训:
+    状态更新(数据层)和视觉更新(表现层)的时机必须对齐。
+    如果数据在A阶段末尾更新,但视觉应该在B阶段才展示,
+    那么视觉更新逻辑必须有阶段门控(phase guard)。
+    每帧无条件刷新UI是危险的——任何"提前写入"的数据都会泄露。
+
+==============================
+  BUG-11: 奏音效丢失
+==============================
+
+  严重度: 🟡 中等 (音效缺失影响体验)
+  发现日期: 2026-02-16
+  影响范围: 战斗中使用"奏"(攻击)技能
+
+  现象:
+    使用"奏"攻击时无音效播放,其他技能音效正常。
+
+  根因:
+    AudioManager.SFX表中定义为 ATTACK_SMALL = "audio/sfx/attack_small.ogg",
+    但 BattleEffects.lua 中调用时使用了不匹配的key名(attackSmall),
+    导致查找失败,静默跳过音效播放。
+
+  修复方案:
+    统一SFX key命名,确保BattleEffects.lua中的调用与AudioManager.SFX表
+    中的定义完全一致(包括大小写和命名风格)。
+
+  教训:
+    SFX key是字符串匹配,大小写敏感。定义和调用必须完全一致。
+    建议: 始终通过 SFX.XXX 常量引用,不要手写字符串。
+
+==============================
+  BUG-12: 敌方攻击特效方向错误
+==============================
+
+  严重度: 🟢 轻微 (视觉方向错误)
+  发现日期: 2026-02-16
+  影响范围: BattleResolver 攻击特效
+
+  现象:
+    敌方攻击时,攻击特效显示在敌方自己一侧而非玩家侧。
+
+  根因:
+    PlayAttackEffect(isPlayer) 的 isPlayer 参数决定特效显示位置。
+    在敌方攻击分支中,错误地传了 true(应为 false),
+    导致特效渲染在玩家位置(即敌方自己的对面)。
+
+  修复方案:
+    修正 isPlayer 参数:敌方攻击时传 false,玩家攻击时传 true。
+
+  教训:
+    布尔参数 isPlayer 的含义是"当前动作的执行者是否为玩家",
+    而不是"特效显示在谁那边"。传参时必须确认调用语境中的"主语"。
+    这与 BUG-9 (防御特效方向) 是同类问题。
+
+==============================
+  BUG-13: 蓄力打断不对称
+==============================
+
+  严重度: 🟡 中等 (游戏平衡问题)
+  发现日期: 2026-02-16
+  影响范围: BattleResolver 蓄力打断机制
+
+  现象:
+    玩家装备断音器可以打断敌方蓄力,但敌方装备断音器时
+    无法打断玩家蓄力。机制单向生效。
+
+  根因:
+    BattleResolver 中只调用了玩家侧 SkillInstrumentEngine.CheckChargeInterrupt()
+    (检查玩家的断音器是否打断敌方蓄力),
+    但缺少 EnemySIEngine.CheckChargeInterrupt() 的调用
+    (检查敌方的断音器是否打断玩家蓄力)。
+
+    Phase 12 新增断音器和 CheckChargeInterrupt 机制时,
+    只实现了玩家→敌方的方向,遗漏了敌方→玩家的方向。
+
+  修复方案:
+    在 BattleResolver 中,玩家攻击命中敌方后调用 SIEngine.CheckChargeInterrupt
+    的同一位置附近,添加对称的 EnemySIEngine.CheckChargeInterrupt 调用,
+    检查敌方攻击命中后是否打断玩家蓄力。
+
+  教训:
+    对称机制(玩家和敌方都可能拥有的能力)必须双向实现。
+    新增机制时,检查清单应包含:
+    - [ ] 玩家→敌方方向是否实现?
+    - [ ] 敌方→玩家方向是否实现?
+    - [ ] 两个方向的触发条件/效果是否一致?
+
+==============================
+  BUG-14: 淘汰后0血进新关卡
+==============================
+
+  严重度: 🔴 严重 (游戏逻辑破坏)
+  发现日期: 2026-02-16
+  影响范围: MapScreen 节点进入逻辑
+
+  现象:
+    战斗失败(淘汰)后,如果通过某种路径回到地图界面,
+    HP已经为0但仍可以点击进入新的地图节点,开始新战斗。
+
+  根因:
+    MapScreen 的节点点击处理逻辑中,没有检查玩家当前HP是否已≤0。
+    淘汰流程改造(Phase 14.5)将淘汰后直接返回标题,
+    但存在边界情况(如事件战斗失败扣血至0后返回地图)时,
+    地图界面缺少HP守卫。
+
+  修复方案:
+    在 MapScreen 节点点击处理的入口处添加 HP≤0 检查:
+    如果 playerHp <= 0,显示淘汰弹窗而非进入节点。
+
+  教训:
+    状态变更(HP降至0)后,所有依赖该状态的入口点都需要守卫检查。
+    不能假设"上游一定会拦截",因为可能存在未预见的路径绕过上游拦截。
+    防御性编程: 在每个状态消费点独立验证前置条件。
+
+==============================
+  B1: 轮指(tremolo)触发模式未修复
+==============================
+
+  严重度: 🟡 中等 (技艺效果不正确)
+  发现日期: 2026-02-16
+  修复日期: 2026-02-16 (v0.13.6)
+  影响范围: SkillInstrumentEngine / EnemySIEngine 轮指技艺
+  状态: ✅ 已修复
+
+  现象:
+    Phase 15.2 声称已修复轮指触发模式为"001001001"（每3次奏命中触发1次免费奏），
+    但验证发现修复未实际生效。
+
+  根因分析:
+    轮指命中自身计入下一轮计数器 — 触发的免费奏命中后也会+1计数，
+    导致实际触发模式不是设计预期的"001001001"。
+
+  修复方案 (v0.13.6):
+    增加tremoloFired标记, 触发次不计入下轮计数,
+    确保001严格循环(玩家2次触发/敌方3次触发)。
+    修改: SkillInstrumentEngine(ModifyPlayerDamage + OnPlayerAttackHit)
+    修改: EnemySIEngine(ModifyEnemyDamage + OnEnemyAttackHit)
+    修改: GameRun(战斗状态添加tremoloFired初始值)
+
+  教训:
+    自引用计数器（触发结果本身也参与计数）是常见的逻辑陷阱。
+    修复后必须用实际测试验证完整的触发序列，而非仅检查代码diff。
+
+==============================
+  B2: 共鸣(resonance)三个子问题
+==============================
+
+  严重度: ⚪ 无 (非BUG)
+  发现日期: 2026-02-16
+  关闭日期: 2026-02-16 (v0.13.6)
+  影响范围: SkillInstrumentEngine 共鸣技艺
+  状态: ✅ 关闭 - 非BUG，设计如此
+
+  现象:
+    Phase 15.3 声称已修复共鸣"蓄力≥2时增强所有行动效果+15%"，
+    验证发现3个子问题。
+
+  结论 (v0.13.6 确认):
+    音x1.15向下取整=1是预期行为。共鸣定位为强化大数值
+    (奏/鸣伤害和防御减免)，对小数值(蓄力+1)无意义是设计意图。
+    关闭此条目，不再作为BUG追踪。
+
+  教训:
+    1. 百分比加成对"固定值1"无意义(math.floor(1*1.15)=1)是数学事实，
+       但如果设计意图就是"只增强大数值"则不算BUG。
+    2. 验证BUG前应先确认设计意图，避免将设计特性误报为缺陷。
+
+================================================================================
+                Phase 5.2 BUG修复与性能优化 (v0.13.8→v0.13.9)
+================================================================================
+
+==============================
+  BUG-P5.2-1: pairs()非确定性迭代破坏种子系统
+==============================
+
+  严重度: 🔴 严重 (种子确定性破坏)
+  修复版本: v0.13.9
+  影响范围: MapGenerator.WeightedRandom / LootUtils.WeightedPick / EnemyLoadoutGenerator
+  状态: ✅ 已修复
+
+  现象:
+    同一种子在不同运行中产生不同地图/掉落/敌方装备。
+
+  根因分析:
+    pairs()遍历hash表顺序不确定, 导致WeightedRandom在同种子下
+    因遍历顺序不同选出不同结果。
+
+  修复方案:
+    收集键→table.sort→ipairs确定性迭代, 3处全部修改。
+
+  教训:
+    Roguelike种子确定性要求所有涉及随机的遍历必须有确定顺序。
+    pairs()在Lua中顺序不保证, 凡需确定性的地方一律用ipairs或排序后遍历。
+
+==============================
+  BUG-P5.2-2: 即兴技能buff在使用前被清除
+==============================
+
+  严重度: 🟡 中等 (技艺效果丢失)
+  修复版本: v0.13.9
+  影响范围: SkillInstrumentEngine 即兴(improvise)技艺
+  状态: ✅ 已修复
+
+  现象:
+    即兴技艺的damage/defense buff应在结算时生效,
+    但OnRoundStart时已被清除, 导致buff从未实际应用。
+
+  修复方案:
+    OnRoundStart只消耗heal/charge类buff, 保留damage/defense到结算阶段。
+    新增ModifyPlayerDefend中defense buff处理(+3防御)。
+
+  教训:
+    buff的"消耗时机"必须与"使用时机"匹配。清除操作应在使用完成后,
+    而非回合开始时无差别清除。
+
+==============================
+  BUG-P5.2-3: 模块状态跨战斗残留
+==============================
+
+  严重度: 🟡 中等 (状态泄露)
+  修复版本: v0.13.9
+  影响范围: BattleUIUpdater / BattleEffects
+  状态: ✅ 已修复
+
+  现象:
+    lastPlayerHp_/portraitAnims_等模块级变量在第二场战斗残留旧值,
+    导致HP变化动画/立绘特效行为异常。
+
+  修复方案:
+    添加Reset()函数, BattleScreen.Create时调用, 重置所有模块级状态。
+
+  教训:
+    模块级变量(模块缓存)在单例模块中会跨场景保留。
+    任何有状态的模块都需要提供Reset()并在场景初始化时调用。
+
+==============================
+  BUG-P5.2-4: CareerManager os.time()无保护
+==============================
+
+  严重度: 🔴 严重 (崩溃)
+  修复版本: v0.13.9
+  影响范围: CareerManager
+  状态: ✅ 已修复
+
+  现象:
+    部分平台os.time()不可用, 直接调用导致崩溃。
+
+  修复方案:
+    pcall包裹os.time(), 失败返回0。
+
+  教训:
+    跨平台代码中所有系统API调用都应做兼容性保护,
+    尤其是os.*系列函数在沙箱环境中可能不可用。
+
+==============================
+  PERF-1: RhythmEngine.GetState()高频分配
+==============================
+
+  修复版本: v0.13.9
+  影响范围: RhythmEngine
+  状态: ✅ 已修复
+
+  现象:
+    GetState()每帧创建2张表, 60fps × 2 = 120表/秒, 持续GC压力。
+
+  修复方案:
+    预分配cachedState_/cachedBeatHits_, 原地更新字段, 零分配返回。
+
+==============================
+  PERF-3: EnemyData.GetByTier()重复构建
+==============================
+
+  修复版本: v0.13.9
+  状态: ✅ 已修复
+
+  现象:
+    每次调用GetByTier()都重建按tier分类的数组。
+
+  修复方案:
+    模块加载时预计算tierCache_, GetByTier()直接返回缓存, 零分配。
+
+==============================
+  PERF-4: MapGraphWidget渲染性能
+==============================
+
+  修复版本: v0.13.9
+  状态: ✅ 已修复
+
+  现象:
+    nodeMap每帧重建; drawDashedBezier每次分配pts/cumLen;
+    ptIdx在dash循环内重置导致O(n²)。
+
+  修复方案:
+    nodeMap缓存+脏标志; pts/cumLen模块级预分配复用;
+    ptIdx保持单调递增→O(n)。
+
+==============================
+  WARN-1/2/3: 代码警告修复
+==============================
+
+  修复版本: v0.13.9
+  状态: ✅ 已修复
+
+  WARN-1: BattleResolver(2处)+BattleEffects(1处) 音量5.0笔误→0.5
+  WARN-2: BattleResolver 未用变量shield 清理
+  WARN-3: BattleUIBuilder 未用函数IsLandscape 清理
+
+==============================
+  BUG-15: backgroundImage不继承父级opacity (屏幕转场残留)
+==============================
+
+  严重度: 🟡 中等 (视觉残留影响转场体验)
+  发现日期: 2026-02-21
+  影响范围: BattleScreen 技能按钮+跟拍按钮在屏幕淡出时残留
+  状态: ✅ 已修复
+
+  现象:
+    战斗屏幕淡出时(放弃/胜利切换),四个技能按钮图标(音/奏/鸣/静)
+    和跟拍按钮保持完全可见,不跟随屏幕一起淡出。
+    电脑端和手机端均复现。
+
+  根因分析:
+    UrhoX UI 库的 backgroundImage 渲染不受父元素 opacity 影响。
+    ScreenManager 在切换屏幕时设置 rootWidget opacity=0,
+    但子元素中带 backgroundImage 的按钮(yin.png/zou.png/ming.png/jing.png)
+    的图片渲染不会跟随父级 opacity 变化,仍然以 opacity=1 渲染。
+
+    这不仅限于 position="absolute" 的元素 — 即使是正常 flex 布局中的
+    元素,其 backgroundImage 也不继承父级 opacity。
+
+  排查过程(4次尝试):
+    ❌ 尝试1: SetActionButtonsEnabled(false) — 只禁用交互,不影响渲染
+    ❌ 尝试2: 移除 screenRoot 包裹层 — 减少一层嵌套,但 backgroundImage
+              仍然不继承 rootWidget 的 opacity
+    ❌ 尝试3: 容器级 FindById+opacity=0 — 设置 skillZone/rhythmBtnContainer
+              等容器 opacity=0,但 backgroundImage 不受容器 opacity 影响
+    ✅ 尝试4: 直接在每个带 backgroundImage 的元素上设置 opacity=0
+
+  修复方案:
+    1. ScreenManager 新增 WillHide 生命周期钩子:
+       Switch()/Restart() 在触发淡出前调用 currentScreen_.WillHide()
+    2. BattleScreen.WillHide() 直接设置每个带 backgroundImage 的元素 opacity=0:
+       - ui_.skillBtns (4个技能按钮图标)
+       - ui_.skillFrames (4个技能按钮边框)
+       - ui_.rhythmBtn + ui_.rhythmFrame (跟拍按钮)
+       - 容器级别也隐藏(手机端 absolute 容器)
+    3. 按钮自身已有 opacity transition,设置 opacity=0 会平滑淡出
+
+  教训:
+    ⚠️ backgroundImage 的 opacity 不继承父级!
+    设置父容器 opacity=0 不会影响子元素的 backgroundImage 渲染。
+    必须在带 backgroundImage 的元素本身设置 opacity=0。
+    这与 CSS 的 opacity 继承行为不同(CSS 中父级 opacity 会影响所有子元素)。
+
+  附加修复 (同一会话):
+    ScreenManager 中的 whoosh 音效从 Switch() 移到 DoSwitch() 的 Create() 完成后,
+    避免 Destroy+Create 阻塞主线程期间音频 buffer 卡顿/重复。
+
+==============================
+  BUG-62: Twemoji 线程报错 (10次 ERROR) — LOG_NONE 3秒窗口静默
+==============================
+
+  现象:
+    启动时 TapTap Maker 错误报告出现 10 条:
+    "ERROR: Attempted to get resource Fonts/Twemoji.Mozilla.ttf from outside the main thread"
+    从 6 种字体扩展到 9 种字体后出现。
+
+  根因:
+    引擎 C++ 层 NanoVG 渲染线程首次遇到 emoji 字符时，自动调用 cache:GetResource
+    加载 Twemoji.Mozilla.ttf。ResourceCache::GetResource 的线程安全检查在缓存检查之前，
+    即使资源已缓存也会触发 ERROR。每个字体文件各触发 1 次，共 10 次。
+    报错无害，emoji 渲染正常。
+
+  尝试过但无效的方案:
+    1. nvgAddFallbackFont 预注册 → 引擎有独立 auto-fallback，不走 NanoVG
+    2. cache:GetResource 主线程预缓存 → C++ 线程检查在缓存检查之前，无效
+    3. NanoVGRender 事件预热渲染 → 事件本身在渲染线程执行，同样触发线程检查
+    4. console:SetAutoVisibleOnError(false) → 只控制 Console 弹窗，不控制错误报告
+    5. 给字体添加 Format 12 cmap 表 → 被证伪，与此问题无关
+
+  最终方案:
+    启动时 log:SetLevel(LOG_NONE) 静默全部日志，3 秒后恢复原始日志级别。
+    文件: scripts/main.lua Start() §0.5 + HandleUpdate 定时器
+
+  ⚠️ 重要注意 — 启动期 3 秒日志盲区:
+    LOG_NONE 会静默这 3 秒内的所有日志（包括其他潜在错误）。
+    实际风险评估:
+    - Lua 脚本错误: 不受影响（走独立的 Lua 错误处理器）
+    - C++ 引擎错误: 确定性的，每次启动都会出现，开发时可通过画面异常发现
+    - 调试开关: scripts/main.lua 顶部 DEBUG_SHOW_ALL_STARTUP_LOGS = true 可恢复全量日志
+    如果遇到无法解释的启动期 BUG，优先打开此开关排查。
+
+  教训:
+    引擎 C++ 层的线程安全检查无法从 Lua 绕过或选择性过滤。
+    Log API 只有 SetLevel（按级别全开/全关），没有按内容过滤的黑名单机制。
+
+================================================================================
+                    经验模式总结
+================================================================================
+
+  【模式1: UI控件状态同步】
+    创建UI控件后,如果默认状态不是"正常可用",必须立即同步视觉。
+    涉及: disabled/opacity, selected/highlight, visible/hidden
+    案例: BUG-1c
+
+  【模式2: 消费型状态标志】
+    "读取后自动清除"的标志,要注意多处读取的顺序问题。
+    如果多处需要,改为通知模式或缓存结果。
+    案例: BUG-2
+
+  【模式3: 人类反应时间】
+    惩罚机制要考虑200-300ms的人类反应极限。
+    快速连续的错误判定需要加冷却窗口。
+    案例: BUG-3
+
+  【模式4: 同结果不同原因要区分】
+    同一个游戏结果如果有多种触发原因,反馈文字必须区分。
+    案例: BUG-4
+
+  【模式5: 特殊字符兼容性】
+    避免依赖特殊Unicode字符,优先用汉字或ASCII。
+    案例: BUG-1d
+
+  【模式6: AI上下文资源管理】
+    大文件(图片/二进制/超长日志)不能直接读入AI上下文。
+    用索引文档+命令行工具替代。
+    案例: CRASH-1
+
+  【模式7: NanoVG颜色API必须用nvgRGBA()】
+    nvgFillColor/nvgStrokeColor 的参数是颜色对象,不是r,g,b,a数字。
+    错误调用会导致Render()静默失败,Widget完全不显示且无报错。
+    案例: BUG-6
+
+  【模式8: 后处理步骤尊重前序约束】
+    多步骤算法中,后面的步骤(如多样性检查)必须知道并排除前面步骤
+    建立的固定约束。用fixedIndices/锁定标记来保护约束节点。
+    案例: BUG-7
+
+  【模式9: UI.Tabs + ScrollView 禁止组合】
+    Tabs.OnPointerDown 转发给 content(ScrollView),
+    ScrollView 冒泡回 parent(Tabs), 造成无限递归栈溢出。
+    替代方案: 手动 Button 切换 + ClearChildren/AddChild 替换内容。
+
+  【模式10: UrhoX UI 不支持 display 属性】
+    display="none"/"flex" 设置后无任何效果。
+    显隐切换用 ClearChildren/AddChild 或 visible=true/false。
+    注意: visible=false 仍占布局空间。
+
+  【模式11: Modal 内 flexGrow 在测量 pass 中为 0】
+    Modal 使用两遍布局: 第一遍高度为 YGUndefined, flexGrow 解析为 0。
+    必须用 explicit height / minHeight / aspectRatio 代替纯 flexGrow。
+    Modal.AddContent() 是塞进内容区 Yoga 布局, 不是独立弹窗叠加。
+    要堆叠多个 Modal, 必须都挂到 root 上, 利用 overlay stack。
+
+  【模式12: 模块级状态变量的零值边界】
+    模块级 table 的数值字段在引擎首次加载时为初始值(通常是0)。
+    依赖这些值做除法/乘法时, 必须处理 0 值: 加 fallback 或 guard。
+    典型信号: "第一次异常, 第二次正常" = 模块级状态残留了上次的非零值。
+    案例: BUG-8
+
+  【模式13: 语义字段名的主语确认】
+    xxxBlocked / xxxDamaged 等被动语态字段名, "谁是主语"容易混淆。
+    修复前必须回溯到字段赋值处(数据源)确认完整语义:
+    - "enemyBlocked" = 敌方执行了防御(主语=敌方) ≠ 敌方被挡住(主语=玩家)
+    特效/UI显示方向错误往往源于此类语义误读。
+    案例: BUG-9
+
+  【模式14: 阶段切换时序 — 数据更新与视觉更新对齐】
+    数据层(state)的更新时机和表现层(UI/视觉)的更新时机必须匹配。
+    如果数据在阶段A末尾提前写入,但视觉应在阶段B才展示,
+    则视觉更新逻辑必须加阶段门控(phase guard),避免跨阶段泄露。
+    "每帧无条件刷新"模式在多阶段状态机中是危险的。
+    案例: BUG-10
+
+  【模式15: SFX key大小写敏感 — 常量引用优于字符串】
+    音效key是字符串匹配,大小写敏感。ATTACK_SMALL ≠ attackSmall。
+    始终通过 SFX.XXX 常量引用音效,不要手写字符串。
+    案例: BUG-11
+
+  【模式16: 布尔参数"主语"确认 — isPlayer系列】
+    isPlayer/isEnemy等布尔参数容易在调用链中传反。
+    特效/UI方向错误往往源于"谁是动作执行者"的混淆。
+    与模式13(语义字段名主语确认)是同类问题的参数版本。
+    案例: BUG-9, BUG-12
+
+  【模式17: 对称机制必须双向实现】
+    当玩家和敌方都可能拥有某种能力(如打断蓄力)时,
+    必须同时实现 玩家→敌方 和 敌方→玩家 两个方向。
+    新增对称机制的检查清单:
+    - [ ] 玩家→敌方方向?  - [ ] 敌方→玩家方向?
+    案例: BUG-13
+
+  【模式18: 状态入口守卫 — 防御性前置条件检查】
+    状态变更(如HP降至0)后,不能假设上游一定会拦截后续操作。
+    每个状态消费点(如进入新关卡/开始战斗)都应独立验证前置条件。
+    防御性编程: 在入口点检查而非依赖路径拦截。
+    案例: BUG-14
+
+  【模式19: 自引用计数器 — 触发结果不应参与计数】
+    计数器触发的结果(如轮指免费奏)如果自身也计入计数器,
+    会导致触发间隔与设计预期不符。
+    修复: 触发时标记"本次不计数",或在计数逻辑中排除触发行动。
+    案例: B1
+
+  【模式20: 百分比加成的取整陷阱 + 条件检测的分支覆盖】
+    math.floor(1 * 1.15) = 1 — 对固定值1的百分比加成在取整后无效。
+    设计百分比加成时必须考虑目标值的最小值,确保取整后有实际效果。
+    条件检测(如共鸣的蓄力≥2)必须在所有相关分支中执行,不能遗漏。
+    案例: B2
+
+  【模式21: backgroundImage opacity不继承父级】
+    UrhoX UI 的 backgroundImage 渲染不受父元素 opacity 影响。
+    设置父容器 opacity=0 时,子元素的 backgroundImage 仍然可见。
+    这与 CSS 行为不同(CSS 中父级 opacity 会作用于所有子元素)。
+    解决: 必须直接在带 backgroundImage 的元素自身设置 opacity=0。
+    架构: 使用 WillHide 屏幕生命周期钩子,在淡出前处理这些元素。
+    案例: BUG-15
+
+  【模式22: 音频播放时机 — 避开主线程阻塞】
+    播放音效后如果紧接着有重型操作(Destroy+Create屏幕),
+    音频 buffer 会在主线程阻塞期间卡顿/重复。
+    解决: 将音效播放移到重型操作完成之后。
+    案例: BUG-15附加修复(whoosh音效卡顿)
+
+================================================================================
+  BUG-16: relicParam/skillParam 参数名与数据定义不匹配
+================================================================================
+
+  【现象】
+    定制架子鼓的 DataOverride 调参(streakRequired)无效,始终使用 fallback 值 4。
+    指挥棒/管风琴的判定窗口缩小比例 DataOverride 调参无效。
+
+  【根因】
+    SIEngine 代码中 relicParam 使用的参数名与 InstrumentData 定义不一致:
+    - 定制架子鼓: 代码用 "consecutiveReq" / "growthPerTrigger",
+                   数据定义是 "streakRequired" / "bonusDmg"
+    - 指挥棒/管风琴: 代码用 "windowReduction", 数据定义是 "windowPenalty"
+    relicParam 内部通过 params[paramName] 查找,名字不匹配时返回 nil,
+    代码靠 `or fallbackValue` 继续运行,但 DataOverride 修改参数后完全无效。
+
+  【修复】
+    统一 SIEngine 代码中的参数名为 InstrumentData 中的定义:
+    - consecutiveReq → streakRequired
+    - growthPerTrigger → bonusDmg
+    - windowReduction → windowPenalty
+
+  【教训/模式23: relicParam 参数名必须与数据定义完全一致】
+    ⚠️ relicParam("instrument_id", "paramName") 的 paramName 必须与
+    InstrumentData.ALL 中对应乐器的 params 表的 key 完全一致。
+    同理 skillParam 必须与 SkillData.ALL 的 params key 一致。
+    不一致时不会报错(因为 or fallback 兜底),但 DataOverride 调参完全失效。
+    自检方法: 搜索所有 relicParam/skillParam 调用,逐一核对数据定义。
+
+==============================
+  BUG-17: AudioManager.BGM.BOOM 常量未定义 (V2)
+==============================
+
+  严重度: 🔴 严重 (V2战斗BGM无法播放)
+  状态: ✅ 已关闭 (非BUG, 复查发现常量已定义)
+
+  【复查结论】
+    AudioManager.lua:119 已定义:
+      BOOM = "audio/BOOM - Evil Neuro.ogg"
+    此外还定义了 LIFE, BATTLE_8BIT 等备用BGM。
+    上次分析时可能基于旧版本代码, 实际常量已存在, 非BUG。
+
+  【教训/模式24: 新增BGM必须同步更新AudioManager.BGM常量表】
+    ⚠️ 添加新BGM文件后, 必须在 AudioManager.BGM 表中注册常量。
+    引用不存在的常量不会报错(Lua返回nil), 但后续播放静默失败, 难以排查。
+    自检: 搜索所有 AudioManager.BGM.XXX 引用, 确认每个常量都在BGM表中定义。
+
+==============================
+  BUG-18: RhythmTrackV2 combo miss时未重置 (V2)
+==============================
+
+  严重度: 🟡 中等 (视觉bug, 不影响游戏逻辑)
+  状态: ✅ 已修复
+  涉及文件: scripts/widgets/RhythmTrackV2.lua, scripts/widgets/RhythmTrackWidget.lua
+
+  【现象】
+    V1/V2战斗中, 跟拍miss后COMBO显示不归零, 粒子数量和强度继续按miss前的combo累加。
+
+  【根因】
+    RhythmTrackV2/V1 的 miss 检测逻辑中, comboCount_ 在 miss 时未归零。
+    comboCount_ 只在 Init/Reset 中设为0, 但 miss 事件没有重置它。
+    结果: 控件内部的 comboCount_ 在miss后保持旧值, 下次hit时继续累加。
+
+  【修复】
+    在 V1(RhythmTrackWidget.lua) 和 V2(RhythmTrackV2.lua) 的 miss 检测逻辑中,
+    紧接 notifiedMiss/missDetected 标记后追加 self.comboCount_ = 0:
+      if rs.beatStates[i] == "miss" and not self.notifiedMiss_[i] then
+          self.notifiedMiss_[i] = true
+          self.comboCount_ = 0  -- ← 新增
+          ...
+
+  【教训/模式25: 状态分散在多处时, miss/reset需要同步所有副本】
+    ⚠️ 当同一概念(如combo)的状态同时存在于 battle_ 表和 UI 控件中时,
+    重置事件必须同步更新所有持有该状态的位置。
+    battle_.rhythmCombo_ 和 RhythmTrackV2.comboCount_ 是同一概念的两份副本,
+    只重置一份会导致UI与逻辑不一致。
+    自检: 搜索所有 combo/count 类字段, 确认 miss/reset 路径覆盖了所有副本。
+
+==============================
+  BUG-19: RhythmEngineV2.GetCurrentSegment nil崩溃
+==============================
+
+  严重度: 🔴 严重 (崩溃)
+  状态: ✅ 已修复
+  涉及文件: scripts/battle/RhythmEngineV2.lua (约第770行)
+
+  【现象】
+    V2战斗中偶发崩溃: attempt to compare nil with number
+    出现在 GetCurrentSegment() 调用时
+
+  【根因】
+    GetCurrentSegment() 遍历 segments 数组查找当前时间所在段,
+    但在极端情况下(如BGM尚未加载完成/时间超出最后segment范围),
+    可能返回nil。调用方直接用返回值进行数值比较导致崩溃。
+
+  【修复】
+    在 GetCurrentSegment() 中添加防御性nil检查:
+    - 遍历完segments后如未找到匹配段, 返回最后一个segment而非nil
+    - 如果segments为空, 返回一个安全的默认值
+
+  【教训/模式26: 查找函数必须有fallback返回值】
+    ⚠️ 任何"在数组中查找匹配项"的函数, 必须处理"未找到"情况。
+    Lua中for循环结束后变量为nil, 直接返回会导致调用方崩溃。
+    模式: 遍历结束后返回最后一个元素或默认值, 而非让nil传播。
+    自检: 搜索所有"for ... if ... return"模式, 确认循环外有fallback。
+
+==============================
+  BUG-20: DialogueModal 单例状态泄漏 (MapScreen/RewardScreen)
+==============================
+
+  严重度: 🟡 中等 (阻断后续对话弹窗)
+  发现日期: 2026-02-24
+  影响范围: MapScreen/RewardScreen 退出后, 后续屏幕 DialogueModal 无法显示
+  状态: ✅ 已修复
+
+  【现象】
+    从MapScreen或RewardScreen切换到其他屏幕后, DialogueModal.Show()
+    静默失败, 所有后续对话/教程弹窗不再显示。
+
+  【根因】
+    DialogueModal 是单例模式, 内部 state_ 在 Show() 时设置, Close() 时清除。
+    但 MapScreen.Destroy() 和 RewardScreen.Destroy() 没有调用 DialogueModal.Reset(),
+    如果屏幕在 DialogueModal 打开状态下被切换(如用户快速点击),
+    state_ 残留导致 Show() 入口的 `if state_ then return end` 守卫永远拦截。
+
+  【修复】
+    在 MapScreen.Destroy() 和 RewardScreen.Destroy() 中添加 DialogueModal.Reset(),
+    确保屏幕销毁时清理单例状态。
+
+  【教训/模式27: 单例模块 Reset 必须在每个屏幕 Destroy 中调用】
+    ⚠️ 持有状态的单例模块(如 DialogueModal)必须在所有可能宿主屏幕的
+    Destroy() 中调用 Reset(), 否则屏幕切换时状态泄漏。
+    单例的 Show() 入口守卫(防重复打开)在状态泄漏时会变成永久拦截器。
+    自检: 搜索所有 xxxModal.Show/xxxModal.state_ 使用, 确认 Destroy 中有 Reset。
+
+==============================
+  BUG-21: DialogueModal.Update 双重调用 (BattleScreenV2)
+==============================
+
+  严重度: 🟢 轻微 (动画速度异常)
+  发现日期: 2026-02-24
+  影响范围: BattleScreenV2 execution 阶段 DialogueModal 动画
+  状态: ✅ 已修复
+
+  【现象】
+    战斗 execution 阶段 DialogueModal 文字动画速度比其他阶段快一倍。
+
+  【根因】
+    BattleScreenV2.HandleUpdate 中 DialogueModal.Update(dt) 在两处被调用:
+    1. 通用部分(约第1432行): 所有阶段都执行
+    2. execution 分支(约第1802行): 额外再调用一次
+    导致 execution 阶段每帧 Update 两次, 动画以2倍速播放。
+
+  【修复】
+    删除 execution 分支中的重复 DialogueModal.Update(dt) 调用,
+    保留通用部分的统一调用。
+
+  【教训】
+    Update 函数应集中在一处统一调用, 不要在分支中重复调用。
+    特别是从其他分支复制代码到新分支时, 容易带入已有的通用调用。
+
+==============================
+  BUG-22: electronic_drums 参数名不匹配
+==============================
+
+  严重度: 🟢 轻微 (DataOverride调参失效)
+  发现日期: 2026-02-24
+  影响范围: SkillInstrumentEngine electronic_drums (电子鼓机)
+  状态: ✅ 已修复
+
+  【现象】
+    通过 DataOverride 修改电子鼓机的 correctChance 参数无效,
+    始终使用 fallback 值 0.5。
+
+  【根因】
+    代码中使用 relicParam("electronic_drums", "correctionChance"),
+    但 InstrumentData 定义的参数名是 "correctChance"。
+    多了 "ion" 后缀导致查找失败, or fallback 兜底。
+
+  【修复】
+    SkillInstrumentEngine.lua: "correctionChance" → "correctChance"
+
+  【教训】
+    同 BUG-16 模式(模式23)。relicParam 参数名必须与数据定义完全一致。
+    拼写相近但不同的参数名(correctChance vs correctionChance)不会报错,
+    只有通过 DataOverride 调参时才暴露。
+
+==============================
+  BUG-23: custom_mic + counterpoint 参数名和数值修正
+==============================
+
+  严重度: 🟡 中等 (数值偏差 + DataOverride失效)
+  发现日期: 2026-02-24
+  影响范围: SkillInstrumentEngine / EnemySIEngine / SIPreviewCalculator
+  状态: ✅ 已修复
+
+  【现象】
+    1. custom_mic: 代码用 relicParam("custom_mic", "reflectDmg") or 19,
+       但 InstrumentData 定义为 counterDmg=8。名字不匹配+fallback值偏高。
+    2. counterpoint: 代码 fallback 0.35, 但设计文档要求 50%(从66%下调)。
+       EnemySIEngine 硬编码 0.66。
+
+  【修复】
+    1. custom_mic: "reflectDmg" → "counterDmg", fallback 19 → 8
+       (SkillInstrumentEngine + SIPreviewCalculator)
+    2. counterpoint: fallback 0.35 → 0.5, SkillData reflectPct 0.66 → 0.5,
+       EnemySIEngine 硬编码 0.66 → 0.5
+    3. EnemySIEngine custom_mic: 硬编码反弹值 19 → 8
+
+  【教训】
+    同 BUG-16 模式(模式23)。此外:
+    - 数据定义(SkillData/InstrumentData)中的值、代码 fallback 值、
+      EnemySIEngine 硬编码值三者必须保持一致。
+    - 修改数值时必须搜索所有引用点(player/enemy/preview)同步更新。
+
+  【模式28: 数值修改三点同步】
+    修改技艺/乐器数值时, 必须同步以下三处:
+    1. 数据定义 (SkillData.lua / InstrumentData.lua)
+    2. 玩家引擎 fallback (SkillInstrumentEngine.lua) + 预览 (SIPreviewCalculator.lua)
+    3. 敌方引擎硬编码 (EnemySIEngine.lua)
+    缺少任何一处都会导致玩家/敌方/预览不一致。
+
+==============================
+  BUG-24: TutorialController inputBlocked 竞态条件导致教学战斗永久死锁
+==============================
+
+  严重度: 🔴 严重 (完全阻断游戏, 需刷新页面恢复)
+  发现日期: 2026-02-24
+  影响范围: TutorialController 教学战斗 (新手第一场战斗)
+  状态: ✅ 已修复
+
+  【现象】
+    新手教程战斗中, 玩家忽略教程指导自由操作(连续蓄力3次后使用鸣),
+    游戏完全卡死: 律动条持续运行, 所有拍被自动miss, 无法按任何按钮,
+    只能刷新页面。
+
+  【根因分析 — 两阶段approach检测竞态】
+
+    TutorialController.Update 中"拍前时停"分两个阶段:
+      阶段1 (beatTs - hitHalf - 0.001): 设置 inputBlocked=true + SetTutorialInputBlock(true)
+      阶段2 (beatTs - perfectHalf):     触发 _TriggerBeatApproachStop() 显示气泡
+
+    问题: 在阶段1和阶段2之间(约70ms窗口), onChoiceBeatOpen 事件触发。
+    如果玩家miss数≥阈值(默认2)且无tenacity技艺, onChoiceBeatOpen 会自动
+    结算抉择拍(ResolveEnemyOnly + CompleteChoiceBeat(4)), 将拍状态从
+    "pending" 改为已完成。
+
+    阶段2到达时检查 beatState == "pending", 失败(已被消费):
+    → _TriggerBeatApproachStop 永远不调用
+    → 气泡永远不显示
+    → onDismiss 回调永远不执行
+    → inputBlocked 永远不清除
+    → SetTutorialInputBlock 永远不解除
+
+    自我强化: inputBlocked=true → RhythmEngineV2.Hit() 返回 "blocked"
+    → 所有后续拍也被强制miss → onChoiceBeatOpen 继续自动结算
+    → 同样的竞态重复 → 永久死锁
+
+  【修复方案 — 三层防护】
+
+    层1: OnBeforeRound — 回合开始时清理残留状态
+      ```lua
+      if state_.inputBlocked and not state_.paused then
+          state_.inputBlocked = false
+          RhythmEngineV2.SetTutorialInputBlock(false)
+      end
+      ```
+      附加: 步骤自动校正, 根据玩家实际蓄力状态跳过已不适用的步骤:
+        ACTION→CHARGE_DONE(charge≥1), CHARGE_DONE→MING(charge≥2)
+
+    层2: Update — 检测拍已被消费但inputBlocked仍为true
+      ```lua
+      elseif state_.inputBlocked then
+          -- 拍已被消费, inputBlocked 残留, 立即清除
+          state_.inputBlocked = false
+          RhythmEngineV2.SetTutorialInputBlock(false)
+          state_.pendingStopTriggered = true
+      end
+      ```
+
+    层3: _TriggerBeatApproachStop — else兜底分支
+      ```lua
+      else
+          -- 步骤/拍组合不匹配, 清除inputBlocked
+          if state_.inputBlocked then
+              state_.inputBlocked = false
+              RhythmEngineV2.SetTutorialInputBlock(false)
+          end
+      end
+      ```
+
+  【教训/模式29: 两阶段状态操作之间的竞态窗口】
+    ⚠️ 当一个操作分两个时间点执行(阶段1设置标志, 阶段2消费标志并清理),
+    必须考虑外部事件在两阶段之间修改了前提条件的情况。
+
+    防护模式:
+    1. 在阶段2失败时提供清理逻辑(本例: elseif inputBlocked)
+    2. 在更高层级(回合开始)添加清理守卫
+    3. 在标志使用的终点(气泡函数)添加兜底清理
+
+    特别注意"自我强化死锁": 如果标志A阻止了操作B, 而操作B的失败
+    又导致标志A无法清除, 则系统进入不可逆死锁状态。
+    检测信号: "所有后续操作都失败" + "同一个标志始终为true" = 竞态死锁。
+    自检: 搜索所有 "设置标志→等待条件→清除标志" 的模式,
+    确认条件不满足时标志是否有其他清除路径。
+
+==============================
+  BUG-25: 技艺乐器图标纹理44处缺失 (Resource not found)
+==============================
+
+  严重度: 🟡 中等 (44条Resource not found错误,图标显示异常)
+  发现日期: 2026-02-25
+  影响范围: SkillData (32处) + InstrumentData (26处) 的icon字段
+  状态: ✅ 已修复 (迭代 #002)
+
+  【现象】
+    游戏启动后控制台输出44条 "Resource not found" 错误。
+    技艺/乐器选择界面的图标显示异常(空白或占位符)。
+
+  【根因】
+    SkillData.lua 中32个技艺和 InstrumentData.lua 中26个乐器的 icon 字段
+    引用了不存在的纹理路径(如 "Textures/Skills/xxx.png")。
+    这些纹理文件从未创建,属于开发初期的占位路径残留。
+
+  【修复方案】
+    将所有 icon 字段清空为 ""。
+    BattleUIBuilder.lua:950-961 已有文字 fallback 机制:
+    icon 为空时显示名称首字符作为图标替代,功能不受影响。
+
+  【教训/模式30: 资源引用路径必须指向实际存在的文件】
+    ⚠️ 代码中引用的资源路径(纹理/音效/模型)必须对应实际存在的文件。
+    不存在的路径不会崩溃(引擎静默降级),但会产生大量错误日志,
+    掩盖真正的问题。开发初期使用占位路径时,应标记 TODO 并及时清理。
+    自检: 启动游戏后检查控制台 "Resource not found" 错误,逐一核实。
+
+==============================
+  BUG-26: Modal 内 ScrollView 电脑端鼠标滚轮不工作
+==============================
+
+  严重度: 🟡 中等 (电脑端无法滚轮滚动,手机端正常)
+  发现日期: 2026-02-26
+  影响范围: 所有在 Modal 内使用 ScrollView 的弹窗
+  状态: ✅ 已修复
+
+  【现象】
+    EncyclopediaModal/PauseMenu/BattlePauseModal/DevTestModal 中的
+    ScrollView,手机端触摸滑动正常,但电脑端鼠标滚轮完全无响应。
+
+  【根因】
+    UI.HandleWheel 从 hoveredWidgets_[0] 沿 .parent 链查找 OnWheel。
+    Modal 的 contentContainer_.parent = Modal,parent chain 是:
+      contentContainer → Modal → root
+    这条链上没有任何节点有 OnWheel 方法,滚轮事件被丢弃。
+    手机端不受影响,因为触摸滑动走 drag 机制(HandlePointerDown/Move),
+    不依赖 OnWheel。
+
+  【修复方案】
+    在 Modal 上手动添加 OnWheel 转发到 ScrollView:
+    ```lua
+    local scrollView = UI.ScrollView { ... }
+    local modal = UI.Modal { children = { scrollView } }
+    modal.OnWheel = function(self, dx, dy)
+        scrollView:OnWheel(dx, dy)
+    end
+    ```
+
+  【教训/模式31: Modal 内 ScrollView 必须手动转发 OnWheel】
+    ⚠️ Modal 的 contentContainer 不在正常 Yoga 树中,parent chain
+    无法冒泡到 ScrollView。所有 Modal 内的 ScrollView 都必须在
+    Modal 上添加 OnWheel 转发。这是框架层面的已知限制。
+    自检: 新建 Modal+ScrollView 时,必须添加 modal.OnWheel 转发。
+
+================================================================================
+  BUG-27: 跟拍/技能按钮触控延迟 — 手指松开才判定
+================================================================================
+
+  【现象】
+    手机端玩家反馈按钮反应迟钝：
+    - 跟拍按钮：手指触碰屏幕后不立刻判定,松开才触发 → 节奏感延迟50-200ms
+    - 技能按钮(音/奏/鸣/静)：同样松开才响应 → 战斗操作手感差
+    - 缩放按下动画也不生效（onPointerDown是死代码）
+
+  【根因分析】
+    UI库的Button组件事件链存在设计gap:
+    1. Widget基类:OnPointerDown() 调用 props.onPointerDown（正常）
+    2. Button子类:OnPointerDown() 覆盖了基类,只设pressed状态,
+       **不调用** Widget.OnPointerDown,所以 props.onPointerDown 永不触发
+    3. Button:OnClick() 在 UI.HandlePointerUp 中触发（touchend/mouseup）
+    4. 因此所有Button的回调都在手指松开时才执行
+
+    事件流:
+    TouchBegin → UI.HandlePointerDown → Button:OnPointerDown（仅设pressed）
+    TouchEnd   → UI.HandlePointerUp  → Button:OnPointerUp → OnClick → props.onClick
+    ^^^^^^^^^                                                          ^^^^^^^^^^^^^^^
+    希望在这里触发                                                     实际在这里触发
+
+    额外发现: BattleUIBuilder中的onPointerDown/onPointerUp回调（缩放动画）
+    从一开始就是死代码,从未被执行过。
+
+  【修复方案】
+    不修改urhox-libs（只读引擎库），改为覆盖Button实例的OnPointerDown方法:
+    ```lua
+    -- 覆盖实例方法,保留原始行为(pressed状态)并添加回调
+    local _origPD = btn.OnPointerDown
+    btn.OnPointerDown = function(self, event)
+        if _origPD then _origPD(self, event) end
+        if event and event:IsPrimaryAction() and not self.props.disabled then
+            -- 缩放动画 + 业务回调
+            self:SetStyle({ scale = 0.85 })
+            myCallback()
+        end
+    end
+    -- 同时覆盖OnPointerUp恢复缩放
+    -- 移除props.onClick防止touchend重复触发
+    ```
+
+  【涉及文件】
+    scripts/battle/BattleUIBuilder.lua
+    - MakeSkillBtn(): 技能按钮(音/奏/鸣/静) onClick → OnPointerDown覆盖
+    - BuildUITree(): 跟拍按钮 onClick → OnPointerDown覆盖
+
+  【教训/模式32: Button的props.onPointerDown是死代码】
+    ⚠️ UI库的Button组件覆盖了OnPointerDown但不调用基类,导致:
+    - props.onPointerDown 永不执行（死代码）
+    - props.onPointerUp 永不执行（死代码）
+    - props.onClick 在touchend才执行
+    对于需要touchstart即时响应的场景（节奏游戏、实时操作），
+    必须覆盖Button实例的OnPointerDown方法。
+    注意: props.onPointerEnter/onPointerLeave正常工作（Button未覆盖这两个）。
+    自检: 凡是Button上设置onPointerDown的地方,都应检查是否真正生效。
+
+  【附注: P1 ScrollView tap/swipe歧义 — 已分析,暂不修复】
+    ScrollView在5-10px微小滑动时可能同时触发pan和click:
+    - Gesture.lua: panMinDistance=5px, tapMaxDistance=10px
+    - Gesture层: pan和tap是elseif互斥,不会同时触发
+    - UI层: click检测(UI.HandlePointerUp)独立于Gesture,仅检查pressedWidget==currentWidget
+    - 实际影响: 5-10px滑动后子widget仍在手指下方时会误触click
+    - 影响范围较窄,暂不修复。若需修复,参考Dropdown.wasDragging_模式。
+
+================================================================================
+
+  BUG-28: 律动条拍点移动顿挫感 — 音频时间阶梯式跳变
+================================================================================
+
+  【现象】
+    RhythmTrackV2 律动条上的拍点移动不流畅，肉眼可见"一顿一顿"的跳动，
+    不像高帧率下应有的平滑滚动。不是特效导致的卡顿，而是位置更新不连续。
+
+  【根因分析】
+    AudioManager.GetBGMTime() 直接读取 bgmHandle_.source.timePosition。
+    音频引擎的 timePosition 受音频缓冲区更新频率限制（约10-20ms一次），
+    两次更新之间返回相同的值。
+
+    帧1: timePosition = 1.200  → 拍点在X=100
+    帧2: timePosition = 1.200  → 拍点在X=100 (不动!)
+    帧3: timePosition = 1.220  → 拍点突然跳到X=104
+
+    RhythmTrackV2.TimeToX() 每帧用 bgmTime 计算屏幕X坐标，
+    时间不变 → X不变 → 视觉上"卡住"，时间突变 → X跳跃 → 视觉上"一顿"。
+
+  【修复方案】
+    在 AudioManager 中加入帧级平滑插值:
+    ```lua
+    smoothBgm_ = { rawTime, smoothTime, active }
+
+    function AudioManager.UpdateSmooth(dt)  -- main.lua HandleUpdate 每帧调用
+        local raw = source.timePosition
+        if raw ~= smoothBgm_.rawTime then
+            -- 音频引擎返回新值 → 校准
+            smoothBgm_.rawTime = raw
+            smoothBgm_.smoothTime = raw
+        else
+            -- 音频引擎未更新 → dt推算填补
+            smoothBgm_.smoothTime = smoothBgm_.smoothTime + dt
+        end
+    end
+    ```
+    GetBGMTime() 返回 smoothTime（渲染用），GetBGMTimeRaw() 返回原始值。
+    StopBGM/SeekBGM 重置平滑状态。
+
+  【涉及文件】
+    scripts/core/AudioManager.lua (平滑插值系统)
+    scripts/main.lua (HandleUpdate中调用UpdateSmooth)
+
+  【教训/模式33: 音频时间不等于帧时间】
+    ⚠️ 音频引擎的播放位置不是每帧都更新的,它受音频缓冲区大小限制。
+    直接用 source.timePosition 驱动视觉动画会产生阶梯式跳变。
+    解决方案: 帧间用dt插值,音频更新时校准,兼顾平滑性和准确性。
+    适用场景: 任何用音频时间驱动视觉的系统(律动条/歌词同步/音乐可视化)。
+
+==============================
+  BUG-29: fullscreen Modal 关闭按钮被 TapTap 3 点菜单遮挡
+==============================
+  【现象】
+    手机端打开乐录/游戏规则等 fullscreen Modal 时,右上角关闭按钮(X)
+    与 TapTap 小游戏容器的 3 点菜单重叠,用户难以点击关闭。
+
+  【根因】
+    Modal size="fullscreen" = 90% 屏宽。
+    designSize=1080 下基础像素屏宽恒为 ~2000,fullscreen=1800 base px。
+    关闭按钮距 Modal 右边缘 44 base px,距屏幕右边缘仅 144 base px。
+    换算为逻辑像素约 62px,而 TapTap 菜单在距右 ~20px 处。
+    二者仅差 ~42 逻辑像素,手指触控极易误触。
+
+  【修复】
+    Settings.ModalSize(size): 手机端(IsSmallScreen)将"fullscreen"降级为"xl"(800 base px)。
+    xl 下关闭按钮距屏幕右边缘 644 base px ≈ 279 逻辑像素,完全安全。
+    PC 端 IsSmallScreen()=false,直接返回原值,布局不变。
+
+  【涉及文件】
+    scripts/core/Settings.lua (新增 ModalSize 函数)
+    scripts/widgets/EncyclopediaModal.lua, TitleScreen.lua, CareerModal.lua,
+    DevTestModal.lua, DebugPanel.lua, ResourceManager.lua (共 9 处 fullscreen→ModalSize)
+
+  【教训/模式34: Modal fullscreen 在手机端关闭按钮安全距离】
+    ⚠️ designSize 模式下 UI 比例恒定,但 TapTap 3 点菜单等平台覆盖元素的位置
+    是在逻辑/物理像素空间固定的,不随 designSize 缩放。
+    fullscreen Modal (90%) 的关闭按钮在大屏宽比设备上与平台菜单冲突。
+    解决方案: 用 Settings.ModalSize() 在手机端降级尺寸。
+    适用: 任何需要 fullscreen Modal 的场景,以及未来新增的 fullscreen 弹窗。
+    规则: 新建 fullscreen Modal 时必须使用 Settings.ModalSize("fullscreen")。
+
+==============================
+  BUG-30: WASM memory access out of bounds — AudioManager source 访问已释放 C++ 对象
+==============================
+
+  严重度: 🔴 严重 (崩溃, Android 手机端)
+  发现日期: 2026-02-28
+  影响范围: AudioManager.UpdateSmooth() 及所有 bgmHandle_.source 访问点
+  状态: ✅ 已修复
+
+  【现象】
+    Android 手机端(Chrome/Edge, Android 10)游戏运行中随机崩溃:
+    RuntimeError: memory access out of bounds
+    堆栈: invoke_vii → WASM 函数链
+    无明确触发条件,应用切后台/屏幕切换后更易复现。
+
+  【根因分析】
+    AudioManager.UpdateSmooth() 每帧从 main.lua HandleUpdate 调用,
+    访问 bgmHandle_.source.timePosition 获取播放时间。
+
+    在 WASM 运行时(特别是 Android 移动端),引擎可能在以下场景
+    释放 C++ SoundSource 对象:
+    - 应用切到后台再恢复
+    - 系统内存回收
+    - 音频设备断开/切换
+
+    C++ 对象被释放后,Lua 侧的 userdata 包装器不会变成 nil。
+    `if not bgmHandle_.source then` 检查通过(userdata 仍然存在),
+    但访问 .timePosition / .gain 等属性时,底层内存已释放,
+    触发 WASM "memory access out of bounds" 崩溃。
+
+    invoke_vii 签名(void, int, int)正好匹配属性 getter 的调用约定。
+
+    受影响的 6+ 个访问点:
+    - UpdateSmooth(): source.timePosition (每帧调用, 最高频)
+    - SetMasterVolume(): source.gain
+    - SetMusicVolume(): source.gain
+    - GetBGMTime(): source.timePosition
+    - GetBGMTimeRaw(): source.timePosition
+    - SeekBGM(): source.timePosition
+    - StopBGM(): bgmHandle_:Stop() → 内部访问 source
+
+  【修复方案】
+    新增 safeSource() 辅助函数,用 pcall 探测 source 有效性:
+    ```lua
+    local function safeSource()
+        if not bgmHandle_ or not bgmHandle_.source then return nil end
+        local ok, _ = pcall(function() return bgmHandle_.source.gain end)
+        if not ok then
+            -- source 底层已释放, 清理 Lua 侧引用
+            bgmHandle_ = nil
+            smoothBgm_.rawTime = 0
+            smoothBgm_.smoothTime = 0
+            smoothBgm_.active = false
+            return nil
+        end
+        return bgmHandle_.source
+    end
+    ```
+    所有 6 个 source 访问点统一替换为 safeSource()。
+    StopBGM() 的 bgmHandle_:Stop() 用 pcall 包裹。
+
+  【教训/模式35: WASM 中 Lua userdata 不等于有效 C++ 对象】
+    ⚠️ 在 WASM 运行时,C++ 引擎对象被释放后:
+    - Lua userdata 仍然存在,`~= nil` 检查通过
+    - 访问属性触发 "memory access out of bounds" 崩溃
+    - 与 BUG-P5.2-4 (os.time pcall 保护) 同类模式
+
+    防护方案: pcall 探测性读取一个轻量属性(如 .gain),
+    失败则判定对象已释放,清理所有 Lua 侧引用。
+
+    高危场景: 每帧访问的音频/渲染/物理组件,移动端后台切换。
+    自检: 搜索所有 `.source.xxx` / `.node.xxx` 属性访问,
+    确认有 pcall 保护或在安全生命周期内调用。
+
+--------------------------------------------------------------------------------
+BUG-31 | 2026-03-01 | Tooltip tier标签显示英文而非中文
+--------------------------------------------------------------------------------
+  【问题】玩家装备图标 Tooltip 中品阶标签显示英文(如 "beginner")而非中文("入门")
+  【根因】_FormatItemTooltipLines() 直接使用 item.tier 作为显示文本,
+    item.tier 的值是 SkillData/InstrumentData 中定义的英文字符串
+  【修复】在 BattleUIBuilder.lua 添加 TIER_CN 映射表:
+    beginner→入门, advanced→进阶, expert→专精,
+    starter→初始, common→普通, tuned→调校, custom→定制, legendary→典藏
+    在 _FormatItemTooltipLines() 中通过 TIER_CN[tierRaw] 翻译
+  【教训/模式36: 数据层字段值 vs 显示层文本】
+    数据层使用英文枚举值(beginner/advanced/expert)是正确的,
+    但 UI 显示层必须做本地化翻译。任何将内部枚举直接显示给用户的地方都需要映射表。
+    自检: item.tier、item.type 等枚举字段是否直接用于 UI 文本？
+
+--------------------------------------------------------------------------------
+BUG-32 | 2026-03-01 | 装备面板悬停检测偏移一格(总是显示右侧图标详情)
+--------------------------------------------------------------------------------
+  【问题】对手装备面板悬停时,Tooltip 始终显示鼠标右侧一格图标的信息
+  【根因】UI 框架的 translateX/translateY 是纯视觉变换(通过 nvgTranslate 实现),
+    不影响 Widget:GetAbsoluteLayoutForHitTest() 的返回值。
+    敌方面板 baked translateX=28, 导致视觉上向右偏移 28px,
+    但 HitTest 仍使用原始布局坐标(左偏28px)。
+    28px ≈ ICON_SIZE(28), 恰好偏移一个图标位置。
+    findWidgetAt() → HitTest() → GetAbsoluteLayoutForHitTest() 链路中
+    translate 变换被完全忽略。
+  【修复】将 translateX/translateY 改为 marginLeft/marginTop:
+    margin 是 Yoga 布局属性,会反映在布局坐标中,
+    HitTest 和视觉位置保持一致。
+    同时预防性修复了玩家面板(虽然当前 translateX=0)。
+  【教训/模式37: translateX 不影响 hit-test】
+    UI 库中 translateX/translateY 是 CSS transform 等价物,
+    只影响 NanoVG 渲染(nvgTranslate),不影响 Yoga 布局坐标。
+    任何需要指针交互的 Widget,偏移量必须用 margin/padding/left/right 等
+    Yoga 布局属性,不要用 translate。
+    translateX 适用场景: 纯视觉动效(如 hover 抬升)、不需要交互的装饰元素。
+    自检: 所有使用 translateX/translateY 且有 pointerEvents 的 Widget,
+    hit-test 是否与视觉位置一致？
+
+--------------------------------------------------------------------------------
+BUG-33 | 2026-03-02 | MapScreen 屏幕切换闪烁/黑屏+节点高亮残留
+--------------------------------------------------------------------------------
+  【问题】
+    1. 从其他屏幕返回地图时，画面会闪一帧旧内容
+    2. 点击地图节点离开时，画面变黑但NanoVG绘制的节点仍高亮可见
+  【根因】
+    MapScreen 没有实现 WillHide() 方法。
+    ScreenManager 淡出时设置 rootWidget_ opacity=0，但：
+    - graphWidget_（MapGraphWidget，NanoVG绘制节点连线）不继承父级opacity
+    - bgWidget_（TitleBackgroundWidget，NanoVG粒子背景）不继承父级opacity
+    - bgImageWidget_（backgroundImage背景图）不继承父级opacity
+    这三个元素在淡出期间仍然以 opacity=1 渲染，导致视觉残留。
+    与 BUG-15 完全相同的模式（backgroundImage + NanoVG 不继承父级 opacity）。
+  【修复 - v2 更正】
+    ⚠️ 第一版修复（SetStyle opacity=0）无效！NanoVG Widget 的 Render() 不检查
+    Widget opacity 属性，只检查 self.enabled_。必须用 SetEnabled(false) 阻止渲染。
+    ```lua
+    function MapScreen.WillHide()
+        -- NanoVG 控件: SetEnabled(false) 停止渲染
+        if graphWidget_ then graphWidget_:SetEnabled(false) end
+        if bgWidget_ then bgWidget_:SetEnabled(false) end
+        -- backgroundImage: SetStyle opacity 有效
+        if bgImageWidget_ then bgImageWidget_:SetStyle({ opacity = 0 }) end
+    end
+    ```
+  【教训/模式21 修正 → 模式40: NanoVG Widget 隐藏必须用 SetEnabled，不是 SetStyle】
+    ⚠️ NanoVG 自绘 Widget（如 MapGraphWidget、TitleBackgroundWidget）的 Render()
+    方法只检查 self.enabled_，不读取 Widget 的 opacity 样式属性。
+    SetStyle({ opacity = 0 }) 对 NanoVG 渲染完全无效！
+    正确方法:
+    - 隐藏: widget:SetEnabled(false)
+    - 显示: widget:SetEnabled(true)
+    backgroundImage 仍用 SetStyle({ opacity = 0 }) 即可。
+    检查清单: NanoVG Widget → SetEnabled; backgroundImage → SetStyle opacity
+
+  【补充 - BUG-33b】ScrollView 初始滚动位置 + NanoVG 闪现
+  【问题】从战斗/商店等屏幕返回地图时：
+    1. ScrollView 默认 scrollY=0（顶部=boss区域），延迟定位前暴露错误位置
+    2. NanoVG graphWidget_ 不受 scrollView_ opacity 影响，一旦 enabled 就全亮
+  【根因】
+    - ScrollView 0.1s 延迟定位期间显示默认位置（顶部 boss 区域）
+    - SetStyle({ opacity = 0 }) 对 NanoVG 无效（模式40）
+    - ScreenManager fadein 0.35s 期间，NanoVG 如果启用会全亮突显
+  【修复 - v4 最终版】
+    ⚠️ v2 用 scrollView_ opacity=0 导致地图内容完全不显示。
+    ⚠️ v3 用 graphWidget_:SetEnabled(false) + 0.38s延迟启用,
+       但返回地图时 SetEnabled(true) 触发重建导致地图为空。
+    v4 方案: 彻底移除 SetEnabled 机制, 改用 SetScrollDirect 预定位:
+    ```lua
+    -- Create: 不禁用 graphWidget_, 用 SetScrollDirect 预定位
+    graphWidget_ = MapGraphWidget { ... }  -- 创建后立即可见
+    -- 构建 scrollView_ 后立即预设滚动位置
+    local preScrollY = CalcScrollYForLayer(mapState_.currentLayer)
+    scrollView_:SetScrollDirect(0, preScrollY)  -- 绕过布局检查, 直接设置
+    -- 0.1s 后布局完成, 用 SetScroll 精确定位(clamp到合法范围)
+    ```
+    关键发现: SetScrollDirect 绕过 GetLayout/UpdateContentSize 检查,
+    在布局完成前即可设置 scrollY。ScreenManager fadein(0→1, 0.35s)
+    自然覆盖第一帧的视觉问题, 无需额外隐藏任何控件。
+  【教训/模式40 总结: NanoVG 与普通 UI 的隐藏方式不同】
+    ⚠️ 关键区别:
+    - 普通 UI Widget: 跟随 rootWidget_ opacity fadein，不需要额外隐藏
+    - NanoVG Widget: 不受任何 opacity 影响，只能用 SetEnabled(false/true)
+    - 但 SetEnabled(false→true) 可能触发 NanoVG 重建/重绘导致内容丢失
+    - 优先方案: 不禁用 NanoVG, 用 SetScrollDirect 预定位 + fadein 自然遮蔽
+  【教训/模式41: SetScrollDirect 绕过布局检查预定位】
+    ScrollView:SetScroll() 需要布局完成(GetLayout 有效)才能正确 clamp。
+    ScrollView:SetScrollDirect() 直接设置 scrollY, 不做布局/内容检查。
+    适用场景: 在 Create 阶段(布局未完成)需要预设滚动位置,
+    配合 ScreenManager fadein 遮蔽第一帧的定位误差。
+    后续用 SetScroll 精确校正(布局完成后)。
+
+--------------------------------------------------------------------------------
+BUG-34 | 2026-03-02 | RewardScreen 技艺卡片翻牌大小跳变卡顿
+--------------------------------------------------------------------------------
+  【问题】选卡界面卡牌弹出时有明显的大小跳变/不丝滑现象
+  【根因】
+    卡牌使用 CSS transition 模式（初始 scale=0.88 opacity=0 translateY=16，
+    然后 SetStyle 设为终态 scale=1.0 opacity=1 translateY=0）。
+    UI 框架在 SetStyle 后可能先渲染终态再启动 transition 插值，
+    导致"先跳到终点再过渡回来"的视觉卡顿（与之前事件立绘问题相同模式）。
+  【修复】
+    移除卡牌的 transition 属性，翻牌揭示改用 Widget:Animate 关键帧动画：
+    ```lua
+    entry.widget:Animate({
+        keyframes = {
+            [0] = { opacity = 0, scale = 0.88, translateY = 16 },
+            [1] = { opacity = 1, scale = 1.0, translateY = 0 },
+        },
+        duration = 0.28,
+        easing = "easeOut",
+        fillMode = "forwards",
+    })
+    ```
+  【教训/模式38: SetStyle+transition 的"跳到终点"陷阱 → 用 Animate 替代】
+    ⚠️ 当 Widget 初始状态(A) + transition + SetStyle(B) 组合使用时，
+    框架可能在同一帧内先渲染B再启动A→B过渡，导致视觉跳变。
+    特别是涉及 scale/translateY 等变换属性时更明显。
+    解决方案: 用 Widget:Animate({ keyframes = { [0]=A, [1]=B }, ... })
+    替代 transition + SetStyle，Animate 保证逐帧插值无跳变。
+    适用: 所有"从隐藏状态弹出"的入场动画。
+    案例: BUG-34, 之前事件立绘入场修复
+
+--------------------------------------------------------------------------------
+BUG-35 | 2026-03-03 | EventScreen 选项位移 — 结果面板推挤淡出中的选项按钮
+--------------------------------------------------------------------------------
+  【问题】事件屏幕选择选项后，结果信息面板出现时将正在淡出的选项按钮向上推移
+  【根因】
+    optionsPanel 使用 flex column + justifyContent="center" 布局。
+    选项按钮 opacity=0 淡出但仍占据 flex 空间。
+    resultPanel 插入后，flex 重新计算布局，将淡出中的选项向上推移。
+  【修复】
+    在 onClick 回调中，除了将各选项 opacity=0 外，同时收缩 optionsPanel:
+    ```lua
+    optionsPanel:SetStyle({ height = 0, overflow = "hidden", opacity = 0 })
+    ```
+    height=0 + overflow="hidden" 使面板不占布局空间，resultPanel 不再推挤。
+  【教训/模式42: opacity=0 仍占 flex 空间，隐藏需 height=0】
+    ⚠️ Yoga Flexbox 中 opacity=0 的元素仍然参与布局计算。
+    要让元素不占空间，必须设 height=0 + overflow="hidden"。
+    这与 CSS 的 display:none 不同（UrhoX UI 不支持 display 属性）。
+
+【涉及文件】
+  - scripts/screens/EventScreen.lua (修改: onClick 收缩 optionsPanel)
+
+--------------------------------------------------------------------------------
+BUG-36 | 2026-03-03 | 意图"?"图标冗余 — 准备阶段"意图:?"与"敌方意图未知..."重复
+--------------------------------------------------------------------------------
+  【问题】
+    战斗开始时意图徽章显示"? 意图:?"，与后续"敌方意图未知..."语义重复。
+    显示过一次真实意图后，重置回合又出现"?"图标。
+    容器即使 opacity=0 仍占位导致文字偏移。
+  【根因】
+    旧版代码有三个意图状态:
+    1. 准备阶段: "意图: ?" + "?" 图标（BattleUIBuilder 初始值）
+    2. 隐藏模式: "敌方意图未知..." + 无图标
+    3. 揭示模式: 显示实际技能图标和名称
+    状态1和状态2语义重复（都表示"未知"），状态1是旧版遗留代码。
+    intentIconUnknown("?") 的容器即使 opacity=0 仍占 22px 宽度，
+    导致"意图:?"文字向右偏移。UpdateIntent 在 hidden 模式又恢复"?"，
+    导致重置后"?"重新出现。
+  【修复 — 四轮迭代】
+    1. intentLabel 初始文本从"意图: ?"改为"敌方意图未知..."
+    2. intentIconBox 容器初始 width=0, overflow="hidden"（不占位）
+    3. intentIconUnknown "?" Label 初始 opacity=0
+    4. BattleScreenV2 两处回合重置: 设置 intentLabel 为"敌方意图未知...",
+       intentIconBox width=0, 不再隐藏整个 intentBadge
+    5. BattleUIUpdater.UpdateIntent hidden 模式:
+       intentBadge 保持可见(opacity=1), intentIconBox width=0
+    统一为两个状态: 未知("敌方意图未知..." + 无图标) 和 揭示(图标+名称)
+  【教训/模式43: 遗留冗余状态的识别与合并】
+    当 UI 有多个表达相同语义的状态时（如两种"未知"显示），
+    应合并为一个统一状态。识别信号:
+    - 两个不同的显示文本表达相同含义
+    - 重置/初始化代码在多处不一致
+    - 用户反馈"这个东西重复了"
+    修复时需搜索所有设置/重置该状态的位置（初始值、UpdateIntent、回合重置），
+    确保统一。
+
+【涉及文件】
+  - scripts/battle/BattleUIBuilder.lua (修改: intentLabel初始文本, intentIconBox宽度)
+  - scripts/battle/BattleUIUpdater.lua (修改: UpdateIntent hidden模式)
+  - scripts/screens/BattleScreenV2.lua (修改: 2处回合重置逻辑)
+
+==============================
+  BUG-37: 教学战击杀后不跳转奖励屏幕
+==============================
+
+  严重度: 🔴 严重 (新手卡死在战斗画面)
+  发现日期: 2026-03-03
+  影响范围: 手机端新手教学战(music_teacher)，PC端也可能触发
+
+  现象:
+    新手打音乐老师 → 战胜气泡出现 → 点击气泡 → 律动条继续流逝 → 不跳转到选卡页面
+    即: RhythmEngineV2.Resume()被调用了(律动条恢复)，但ScreenManager.Switch("reward")未执行
+
+  根因分析（三层问题叠加）:
+    1. _PauseAndBubble 在 bubbleParent 为 nil 时静默返回，不调用 onDismiss 回调
+       → 整条回调链从这里断裂，OnEnemyKilled 的 onComplete 永远不会被调用
+    2. OnEnemyKilled → _PauseAndBubble → onDismiss → onComplete 整条链无 pcall 保护
+       → 链中任何环节（如 onPauseUI 访问已销毁的 UI 引用）静默报错都会中断后续
+    3. done 阶段无超时兜底
+       → 即使上述回调链断了，也没有 fallback 机制跳转
+
+  回调链完整路径:
+    BattleScreenV2 done阶段 phaseTimer<=0
+      → TutorialController.OnEnemyKilled(onComplete)
+        → _PauseAndBubble(KILL对话, function()
+            state_.active = false
+            RestoreHP()
+            onComplete()  ← 即 Settings.Mark...() + ScreenManager.Switch("reward")
+          end)
+            → SpeechBubble.Show → 用户点击 → Dismiss → onDismiss()
+              → onPauseUI(false)  ← 可能出错
+              → Resume()          ← 律动条恢复
+              → onDismiss回调()   ← 如果上面出错，这里不执行
+
+  修复方案（三层防御）:
+    1. _PauseAndBubble: bubbleParent为nil时不再静默返回，改为直接调用onDismiss
+    2. OnEnemyKilled: 用pcall包裹整个回调链，出错时兜底仍调用onComplete
+    3. BattleScreenV2 done阶段: 教学战resultRecorded后5秒仍未切屏，强制ScreenManager.Switch
+
+  修改文件:
+    - scripts/battle/TutorialController.lua (_PauseAndBubble + OnEnemyKilled)
+    - scripts/screens/BattleScreenV2.lua (done阶段超时兜底)
+
+  教训:
+    模式44 — 【回调链断裂三防】
+    1. 关键路径上的每个"守卫返回"(guard return)都必须检查是否丢失了回调
+    2. 长回调链必须用pcall保护，任何一环静默报错都会断链
+    3. 关键流程转场（屏幕切换）必须有超时兜底，不能100%依赖回调链
+
+    与BUG-24(inputBlocked竞态)同属教学系统脆弱性。
+    教学系统特别容易出问题：状态多(暂停/恢复/封锁)、回调深(3-4层嵌套)、
+    生命周期复杂(UI可能在回调执行前被销毁)。
+
+==============================
+  BUG-38: 横屏提醒弹窗关不掉
+==============================
+
+  严重度: 🟡 中等 (每次进入都弹窗，但不影响游戏功能)
+  发现日期: 2026-03-03
+  影响范围: 手机端首次进入游戏时的横屏提醒弹窗
+
+  现象:
+    手机端弹出"建议将设备横屏游玩"弹窗 → 用户点X或点背景关闭弹窗 → 下次进入又弹出
+    只有点"知道了"按钮才能永久关闭
+
+  根因:
+    Modal有三种关闭方式: X按钮、背景遮罩点击、Escape键
+    这三种都会调用 Modal:Close() → 触发 onClose 回调
+    但横屏提醒弹窗创建时没有设置 onClose 回调:
+      - "知道了"按钮的onClick → 手动调用 MarkLandscapeTipShown() + Close()
+      - X按钮/遮罩/Escape → 只调用Close()，不标记已读
+    结果: 用户以为关掉了，但 hasShownLandscapeTip 标记未写入，下次仍然弹出
+
+  修复方案:
+    给 Modal 添加 onClose 回调，在回调中调用 Settings.MarkLandscapeTipShown()
+    这样无论哪种方式关闭，都会标记已读
+
+  修改文件:
+    - scripts/screens/TitleScreen.lua (landscapeTipModal_ 添加 onClose)
+
+  教训:
+    模式45 — 【弹窗关闭路径遗漏】
+    UI.Modal 有多条关闭路径(按钮/X/遮罩/Escape)，所有路径都会触发 onClose 回调。
+    如果某个"一次性弹窗"的业务逻辑(标记已读/保存设置)只写在按钮的 onClick 里，
+    其他关闭路径就会漏掉业务逻辑。
+    正确做法: 把"关闭时必须执行的逻辑"放到 onClose 回调中，而不是放在某个按钮里。
+
+==============================
+  BUG-39: 手机端律动条点击跟拍/技能时回弹卡顿
+==============================
+
+  严重度: 🟡 中等 (不影响判定精度，但视觉体验差)
+  发现日期: 2026-03-04
+  影响范围: 手机端战斗画面律动条，点击跟拍或技能按钮时出现
+
+  现象:
+    手机端律动条正常滚动很丝滑，但每当点击跟拍按钮或技能按钮时，
+    律动条会"回弹卡顿"一下——节拍点短暂向回跳然后恢复。
+    电脑端不明显，手机端(帧率较低时)尤为突出。
+
+  根因:
+    AudioManager.UpdateSmooth() 的时间平滑算法存在"硬跳回弹"问题：
+    1. 音频引擎 timePosition 每10-20ms更新一次(非逐帧)
+    2. 两次音频更新之间，smoothTime 通过 dt 外推(累加帧间隔)
+    3. dt 外推会让 smoothTime 略微超前于实际音频位置(几ms的漂移)
+    4. 当音频引擎返回新的 raw 值时，原算法直接 smoothTime = raw (硬跳)
+    5. 由于 smoothTime > raw (超前漂移)，硬跳导致时间倒退 → 律动条回弹
+    
+    为什么点击时更明显：
+    - AudioManager.PlaySFX() 播放音效可能触发音频引擎在该帧更新 timePosition
+    - 触控事件处理 + SFX + 粒子 + 屏幕震动集中在一帧，可能导致该帧 dt 偏大
+    - 更大的 dt → 更大的超前漂移 → 下次音频更新时回弹幅度更大
+
+  修复方案 v1 (BUG-39, 不充分):
+    将硬跳改为渐进式校准：
+    - 超前漂移(0~80ms): 渐进回拉(70%当前 + 30%真实)
+    - 落后于音频: 直接跳前
+    - 大偏差(>80ms): 硬跳对齐
+    ⚠️ 问题: 0.7/0.3 lerp 仍然让 smoothTime 回退，只是幅度变小。
+    在 TapTap 小程序端(dt 抖动大于 Edge 浏览器)仍然可见回弹。
+
+  修复方案 v2 (BUG-39b, 中间方案):
+    核心原则: 严格单调性 — GetBGMTime() 输出绝不回退
+    1. 外推超前时: 原地冻结(不更新smoothTime)，等音频引擎追上
+    2. 落后于音频: 直接跳前
+    3. 大偏差(>150ms): 硬重置
+    4. dt封顶40ms + lastOutput守卫双保险
+    ⚠️ 问题: 冻结=不连续(微停顿)。虽然几ms停顿人眼不可感知，
+    但本质仍是"跟踪音频时钟+修补"，不是根本解决。
+
+  修复方案 v3 (BUG-39c, 最终方案 — PLL解耦时钟):
+    核心原则: **视觉时钟完全独立于音频引擎，天然不可能回弹**
+    参考节奏地牢(Crypt of the NecroDancer)的"动画与音乐分离"思路。
+    1. 视觉时钟每帧 dt×rate 匀速推进(rate 始终 > 0，永不回退)
+    2. 读取音频 timePosition，计算漂移 drift = smoothTime - rawTime
+    3. 速率微调: rate = clamp(1.0 - drift × DRIFT_GAIN, 0.5, 1.5)
+       超前→减速，落后→加速，±几%完全不可感知
+    4. DRIFT_GAIN=3.0: 10ms漂移→3%修正→约0.3s内自然收敛
+    5. 大漂移(>150ms): 硬重置(seek/暂停恢复/循环)
+    6. lastOutput 单调性兜底保留为安全网
+    7. 音频偏移(audioOffset_)在输出层叠加，补偿设备延迟
+
+  修改文件:
+    - scripts/core/AudioManager.lua (PLL重写 + audioOffset)
+    - scripts/core/Settings.lua (v4迁移, audioOffset字段)
+    - scripts/main.lua (启动同步)
+
+  教训:
+    模式46 — 【PLL解耦时钟 — 视觉与音频分离】
+    音频时钟(timePosition)天然不稳定(10-20ms更新间隔、帧间抖动)。
+    试图"跟踪+修补"(lerp/冻结/守卫)是在错误层面解决问题。
+    正确做法: 视觉时钟独立运行，通过速率微调柔性追踪，永不跳变。
+    这就是 PLL(锁相环) — 工程中经典的时钟同步方案。
+    关键洞察: ±2%的速率变化人眼完全不可感知，
+    但任何形式的位置跳变(回退/冻结)都可能被感知。
+    这是 BUG-28→BUG-39→BUG-39b→BUG-39c 的四阶段演进:
+    BUG-28 引入 dt 外推(解决阶梯顿挫)
+    → BUG-39 用 lerp 回拉(减小回弹，但未根治)
+    → BUG-39b 严格单调/冻结(消除回弹，但不连续)
+    → BUG-39c PLL解耦时钟(天然平滑，为中心判定条铺路)
+
+==============================
+  BUG-40: BattleScreenV2 WillHide遗漏backgroundImage和NanoVG Widget
+==============================
+
+  严重度: 🟡 中等 (屏幕切换时闪烁/残影)
+  发现日期: 2026-03-04
+  影响范围: 战斗结束后切换到奖励/地图屏幕时
+
+  现象:
+    战斗结束后 WillHide() 执行淡出过渡, 但部分元素不参与淡出:
+    1. 战斗背景图(stageBgImage)、玩家头像(playerPortrait)、敌人头像(enemyPortrait)
+       这些带 backgroundImage 的元素在父容器 opacity 渐变时不跟随消失
+    2. NanoVG Widget(stageBg/particleWidget/floatingText/battleLog/rhythmTrack)
+       即使父容器 opacity=0 也仍然渲染
+    导致屏幕切换时出现闪烁或残影。
+
+  根因:
+    两个已知引擎行为的交叉遗漏:
+    - BUG-15 模式: backgroundImage 的 opacity 不继承自父容器, 必须直接设置
+    - BUG-33 模式: NanoVG Widget 不受 opacity 样式影响, 需要 SetEnabled(false)
+    WillHide() 只处理了顶层容器的淡出, 未逐一处理这些特殊元素。
+
+  修复方案:
+    在 WillHide() 中:
+    1. 遍历所有带 backgroundImage 的元素 ID, 直接设置 fadeout style
+    2. 遍历所有 NanoVG Widget, 调用 SetEnabled(false)
+    在 Destroy() 中:
+    3. 关闭并销毁可能开着的 encyclopediaModal 和 navOverlay (pcall保护)
+
+  修改文件:
+    - scripts/screens/BattleScreenV2.lua (WillHide + Destroy)
+
+  教训:
+    模式47 — 【屏幕退出清理检查清单】
+    每次实现 Screen 的 WillHide()/Destroy() 时，需逐一检查:
+    ① backgroundImage 元素: 必须直接 SetStyle opacity=0 (不继承父级)
+    ② NanoVG Widget: 必须 SetEnabled(false) (不受 opacity 影响)
+    ③ 打开的 Modal/Overlay: 必须 Close()+Destroy() (pcall包裹)
+    ④ 定时器/延迟调用: 必须取消
+    这四类元素是"WillHide四大遗漏源", 新建屏幕时应逐项检查。
+
+==============================
+  BUG-40b: TitleScreen 存档加载失败静默开新游戏
+==============================
+
+  严重度: 🟡 中等 (用户可能不知道存档丢失)
+  发现日期: 2026-03-04
+  影响范围: "继续游戏"按钮, 网络异常或存档损坏时
+
+  现象:
+    点击"继续游戏"后, 如果 SaveManager.Load() 失败(网络超时/数据损坏),
+    代码静默调用 GameRun.Init() + ScreenManager.Switch("map"),
+    用户在不知情的情况下丢失存档, 开始新游戏。
+
+  根因:
+    Load 回调中 ok==false 分支直接跳转, 无任何提示。
+
+  修复方案:
+    替换为 UI.Modal 错误对话框, 提供"重试"和"新游戏"两个选项:
+    - 重试: 重新调用 SaveManager.Load()
+    - 新游戏: 明确告知用户将开始新游戏
+
+  修改文件:
+    - scripts/screens/TitleScreen.lua
+
+  教训:
+    关键操作(加载存档/支付/删除)失败时, 绝不能静默降级,
+    必须弹窗告知用户并提供选择。
+
+==============================
+  BUG-41: RewardScreen 安可(encore)回复显示错误数值
+==============================
+
+  严重度: 🟡 中等 (显示错误数值,实际回血逻辑正确)
+  发现日期: 2026-03-05
+  影响范围: RewardScreen 胜利/选卡界面的安可回复提示
+
+  现象:
+    选卡界面显示"安可回复 +6 节奏感(HP)",实际技艺定义的 healPerStack=14。
+    实际回血逻辑(SIEngine)读取了正确值14,但显示层用了旧的硬编码值6。
+
+  根因:
+    RewardScreen.lua 第220行: encoreHeal = encoreStack * 6
+    这是早期安可数值为6时的硬编码,后来 SkillData 中改为14但显示层未同步。
+
+  修复方案:
+    改为从 SkillData.Get("encore") 动态读取 healPerStack:
+    ```
+    local encoreData = SkillData.Get("encore")
+    local encorePerStack = (encoreData and encoreData.params
+        and encoreData.params.healPerStack
+        and encoreData.params.healPerStack.value) or 14
+    local encoreHeal = encoreStack * encorePerStack
+    ```
+
+  修改文件:
+    - scripts/screens/RewardScreen.lua (~行220)
+
+  教训:
+    同模式23(参数名/值必须与数据定义一致)的变种:
+    显示层不仅参数名要对,数值也必须从数据源动态读取,不能硬编码。
+
+  【教训/模式48: 显示层硬编码 vs 数据源动态读取】
+    任何在UI/显示层使用的数值,如果该数值在数据定义(SkillData/InstrumentData)中
+    已有params配置,必须从数据源动态读取,不能硬编码常量。
+    硬编码的值在数据调整后必然失步,且难以通过搜索发现(因为是纯数字)。
+    自检方法: 搜索所有 * N 或 + N 的数值运算,检查N是否应从数据源读取。
+
+  BUG-42: iOS TapTap容器 eventData["TimeStep"] 减半导致全局半速
+==============================
+
+  严重度: 🔴 严重 (全游戏速度减半,节拍系统/动画/倒计时全部受影响)
+  发现日期: 2026-03-06
+  影响范围: iOS TapTap容器中运行的所有依赖dt的逻辑
+
+  现象:
+    游戏在iOS TapTap容器中运行时,所有动画、节拍系统、倒计时速度
+    均变为正常的一半。PC/Android正常。
+
+  根因:
+    iOS TapTap容器将 eventData["TimeStep"] 的值减半。
+    例如60FPS时,正常dt应为~0.0167秒,但容器返回~0.0083秒。
+    所有使用 dt 的逻辑(ScreenManager转场、战斗回合倒计时、节拍滚动、
+    粒子动画等)均因此慢一倍。
+
+  修复方案:
+    在 main.lua HandleUpdate 中使用 wall-clock 兜底:
+    ```lua
+    local wallDt = time:GetElapsedTime() - (lastWallTime or time:GetElapsedTime())
+    lastWallTime = time:GetElapsedTime()
+    local engineDt = eventData["TimeStep"]:GetFloat()
+    local expectedDt = 1.0 / graphics:GetRefreshRate()
+    -- 仅在dt异常偏小时使用wall-clock值
+    local dt = (engineDt < expectedDt * 0.7) and wallDt or engineDt
+    ```
+    然后将修正后的 dt 传给 ScreenManager.Update(dt)。
+
+  修改文件:
+    - scripts/main.lua (119→137行)
+
+  教训:
+    平台容器可能篡改引擎回调参数。不能假设eventData中的值总是正确的。
+    对于关键时间参数,需要有独立的验证/兜底机制。
+
+  【教训/模式49: 平台容器篡改引擎回调参数】
+    嵌入式WebView/容器环境(如TapTap iOS容器)可能修改引擎的回调参数值。
+    对于dt等关键时间参数:
+    1. 用 time:GetElapsedTime() 作为独立时钟源交叉验证
+    2. 仅在检测到异常时切换到兜底值,避免在正常平台引入误差
+    3. 检测阈值: < expectedDt * 0.7 (留30%容差避免误判)
+    4. 修复点应尽量靠近入口(main.lua HandleUpdate),一处修复全局受益
+
+  BUG-43: WASM memory access out of bounds — PerfMonitor 跨屏切换 use-after-free
+==============================
+
+  严重度: 🔴 严重 (崩溃, PC/手机端均可复现)
+  发现日期: 2026-03-07
+  影响范围: ScreenManager.DoDeferredCreate() — 所有屏幕切换路径
+  状态: ✅ 已修复
+
+  【现象】
+    开着 PerfMonitor(F3 性能面板) 进行屏幕切换时必定崩溃:
+    RuntimeError: memory access out of bounds
+    堆栈: 0x52209d / 0x521fa6 → YGNodeInsertChild
+
+    三种复现路径:
+    1. 标题页开HUD → 进新手教学 → 崩溃
+    2. 标题页开HUD → 进地图 → 打开地图设置 → 崩溃
+    3. 地图开HUD → 进战斗(OK) → 战斗中开HUD无反应 → 点暂避锋芒 → 崩溃
+
+  【根因分析】
+    PerfMonitor 是跨屏幕持久化的全局单例，其 hudRoot_ Widget 始终
+    作为当前屏幕根 Widget 的子节点存在。
+
+    ScreenManager.DoDeferredCreate() 屏幕切换流程:
+    1. `UI.SetRoot(newWidget, true)` — 第二参数 `true` 调用
+       `root_:Destroy()` 递归销毁旧 root 及其所有子节点
+    2. `root_:Destroy()` 递归到 PerfMonitor 的 `hudRoot_`:
+       - `YGNodeFree(hudRoot_.node)` 释放 Yoga 节点 C++ 内存
+       - `hudRoot_.node = nil`
+    3. `PerfMonitor.AttachTo(rootWidget_)` 尝试将已销毁的 hudRoot_
+       添加到新 root:
+       - `Widget:AddChild(hudRoot_)` → 第 921 行
+       - `YGNodeInsertChild(self.node, child.node, ...)` ← child.node 是 nil
+       - C++ 层收到 nil/0 指针 → WASM "memory access out of bounds"
+
+    关键: Widget:Destroy() 会 `YGNodeFree(self.node)` + `self.node = nil`,
+    但 Lua 侧的 Widget 表本身仍然存在。PerfMonitor 持有的 hudRoot_ 引用
+    未被清除，形成"悬垂引用"——Lua 表存在但底层 Yoga 节点已释放。
+
+  【修复方案】
+    在 ScreenManager.DoDeferredCreate() 中，`UI.SetRoot(newWidget, true)` 之前
+    先调用 `PerfMonitor.Detach()` 将 hudRoot_ 从旧 root 的子节点列表中移除:
+
+    ```lua
+    -- 在 Destroy 旧 root 之前，先将 PerfMonitor 从旧 root 摘除
+    if PerfMonitor.IsInitialized() then
+        PerfMonitor.Detach()
+    end
+    UI.SetRoot(rootWidget_, true)   -- 安全销毁旧 root（不含 PerfMonitor）
+    if PerfMonitor.IsInitialized() then
+        PerfMonitor.AttachTo(rootWidget_)  -- 重新挂载到新 root
+    end
+    ```
+
+    `Detach()` 内部调用 `parent:RemoveChild(hudRoot_)` 将 hudRoot_ 从
+    父节点的 children 列表中移除（但不 Destroy），这样 `root_:Destroy()`
+    递归销毁时不会触及 hudRoot_。
+
+  【附加修复 — AudioManager 防御性改进】
+    调查过程中发现 AudioManager 状态机次要BUG（非崩溃根因，但属于防御性改进）:
+    - StopBGM: 先 ResumeSoundType("Music") 再 Stop，避免已暂停的 SoundSource
+      残留在引擎 paused list 中
+    - Resume/ResumeBGMOnly: pcall 包裹 ResumeSoundType 调用
+    - Pause: 当 PauseBGMOnly 已设置 paused_=true 时，Pause() 仍确保
+      Effect 也被暂停（之前会因 paused_ 已为 true 而跳过 Effect）
+
+  【教训/模式50: 跨生命周期持久化 Widget 的 Detach-before-Destroy 模式】
+    ⚠️ 当一个 Widget 需要跨屏幕/跨 UI 树持久化时:
+    1. 它必须在旧 UI 树销毁前从父节点 Detach（移除但不销毁）
+    2. 旧 UI 树销毁后再 AttachTo 新父节点
+    3. 如果直接 Destroy 包含它的父节点，递归销毁会连带释放持久化 Widget 的
+       底层 C++ 资源（Yoga 节点），但 Lua 侧引用仍存在 → use-after-free
+
+    与 BUG-30 (模式35) 的关系:
+    - 模式35: C++ 对象被引擎异步释放，Lua userdata 变成悬垂引用
+    - 模式50: C++ 对象被开发者代码主动销毁（Destroy递归），Lua 表变成悬垂引用
+    - 共同点: Lua 侧检查 `~= nil` 通过，但底层内存已释放
+    - 区别: 模式35 靠 pcall 探测; 模式50 靠正确的 Detach/Attach 生命周期管理
+
+    自检清单:
+    - [ ] 是否有 Widget 需要跨 UI.SetRoot 存活？
+    - [ ] 这些 Widget 在 SetRoot(_, true) 前是否 Detach？
+    - [ ] Detach 和 AttachTo 之间是否有 nil 检查？
+
+--------------------------------------------------------------------------------
+BUG-44: string.format("%d", float) 崩溃 (UIStyleLabTab, 反复出现)
+--------------------------------------------------------------------------------
+
+  【现象】
+    打开画风实验台(UIStyleLabTab)时每帧报错67次:
+    "bad argument #6 to 'format' (number has no integer representation)"
+    第192行: string.format("...%d层  H%d S%d B%d  RGB(%d,%d,%d)", ...)
+
+  【根因】
+    Lua 5.4 严格区分 integer 和 float 类型。
+    string.format("%d", 270.0) 会崩溃,因为 270.0 是 float 不是 integer。
+    在 UrhoX 中,很多参数经过运算后变成 float（如 slider 返回值、JSON 解码值、
+    除法结果等），即使值看起来是整数（270.0），类型仍然是 float。
+
+  【修复】
+    将所有 string.format 中的 %d 替换为 %.0f:
+    - %.0f 接受 integer 和 float，显示效果与 %d 完全相同
+    - 同时修复了第91行（导出方案代码中的 %d）
+
+  【教训/模式51: Lua 5.4 禁止 string.format("%d", float)】
+    ⚠️ 这是反复出现的错误（至少第3次），必须形成肌肉记忆:
+
+    ❌ 永远不要用:
+      string.format("%d", value)      -- 如果 value 可能是 float 就崩溃
+      string.format("%02d", seconds)  -- 同上
+
+    ✅ 永远用:
+      string.format("%.0f", value)    -- 安全,接受 integer 和 float
+      string.format("%02.0f", seconds) -- 补零也用这个格式
+
+    常见产生 float 的场景（看起来是整数但类型是 float）:
+    - Slider 返回值（UI库内部用 float 计算）
+    - JSON 解码值（cjson 默认解码为 float）
+    - 任何经过除法的结果（10/2 在某些路径下是 5.0）
+    - eventData:GetFloat() 的返回值
+    - table 中存储后被序列化/反序列化的值
+
+    自检清单:
+    - [ ] 代码中是否有 %d？全部替换为 %.0f
+    - [ ] 是否有 %02d？替换为 %02.0f
+    - [ ] 新写的 string.format 是否避免了 %d？
+
+BUG-45: 漏拍不显示MISS文字(中间状态框), 抢拍才显示
+--------------------------------------------------------------------------------
+  现象: 玩家漏拍(没点击)时, 中间状态框不显示"MISS"文字; 抢拍(提前点击)时能正常显示
+  根因: 两条路径的反馈不对称:
+        - 抢拍路径: OnRhythmHit() → Hit()返回reason="early" → showFeedback("抢拍! 拍X MISS") ✅
+        - 漏拍路径: CheckMissedBeats() → beatStates="miss" → RhythmTrackV3.onMiss_回调
+          → 回调中只有 PlaySFX + SetRhythmIcon, 缺少 showFeedback() ❌
+  修复: 在 BattleScreenV2.lua 的 onMiss 回调中补上 showFeedback("拍" .. beatIndex .. " MISS")
+  文件: scripts/screens/BattleScreenV2.lua (onMiss 回调, ~L352)
+  教训/模式52: 【回调路径不对称 — 主动触发vs被动检测的反馈遗漏】
+    当同一个结果(MISS)有两条触发路径时(用户输入触发 vs 定时器/帧检测被动触发),
+    容易只在主动路径写反馈而遗漏被动路径。自检: 对任何"状态变化"的反馈代码,
+    检查是否所有触发路径都有一致的用户反馈(文本、音效、视觉)。
+
+BUG-46: 判定文字修改5次无效 — 编辑了错误文件(V2 vs V3/BattleTextFX)
+--------------------------------------------------------------------------------
+  现象: 连续5+个会话修改判定文字(PERFECT/GOOD/MISS)的动效代码，每次修改后游戏表现
+        完全没有变化，用户反馈"你删了个屁啊...你之前改的全是错的地方！"
+  根因: 一直在修改 RhythmTrackV2.lua 中的 judgeTexts_/shatter 逻辑，
+        但实际游戏使用的是 RhythmTrackV3.lua + BattleTextFX.lua（独立模块）。
+        - BattleScreenV2.lua:341 明确写了 `local RhythmTrackClass = RhythmTrackV3`
+        - 判定文字渲染逻辑全部在 BattleTextFX.lua 中，RhythmTrackV3 通过 BattleTextFX.Spawn() 调用
+        - RhythmTrackV2.lua 中的同名代码是旧版残留，从未被执行
+  修复: 
+    1. 全局 grep "PERFECT"/"GOOD"/"MISS" 定位到 BattleTextFX.lua 和 RhythmTrackV3.lua
+    2. 确认 BattleScreenV2.lua 实例化的是 V3 而非 V2
+    3. 彻底重写 BattleTextFX.lua（中心停留→斜抛飞出→碎裂）
+    4. 清理 RhythmTrackV2.lua 中的死代码
+  文件: scripts/widgets/BattleTextFX.lua (重写), scripts/widgets/RhythmTrackV2.lua (清理)
+  教训/模式53: 【修改前必须验证代码是否在活跃执行路径上】
+    修改文件前，必须先确认该文件/函数确实是运行时活跃的代码路径:
+    (1) grep 调用者 — 谁在 require/import 这个模块？
+    (2) grep 实例化 — 如果有 V1/V2/V3 多版本，确认当前用的是哪个版本
+    (3) 从入口追溯 — 从 Screen → Widget → 具体模块，确认调用链完整
+    当项目存在同一功能的多个版本文件时(如 V2/V3)，绝不能假设"文件名最旧=当前使用"，
+    必须从入口文件追溯确认。这是最高优先级的自检步骤——改错文件=浪费所有工作。
+
+--------------------------------------------------------------------------------
+BUG-47: TutorialEventScreen 选择框提前出现 (DMPanel 绕过父 opacity)
+--------------------------------------------------------------------------------
+
+  严重度: 🟡 中等 (视觉异常, 不影响功能)
+  发现日期: 2026-03-09
+  影响范围: TutorialEventScreen — 教学事件画面
+  状态: ✅ 已修复
+
+  【现象】
+    教学事件画面中，对话还在"点击继续"阶段（非选项阶段），
+    两个选择按钮的 DMPanel 纹理背景已经提前可见（空白条），
+    虽然按钮文字不可见，但纹理背景条清晰可见。
+    首次进入(PRE_BATTLE_FIRST)和再次进入(PRE_BATTLE_RETURN)均可复现。
+
+  【根因】
+    choicePanel 使用 `opacity = 0` 隐藏，配合 `transition = "opacity 0.3s easeOut"` 做淡入。
+    UI 框架的 renderWidgetTree() 确实在 `opacity < 1.0` 时调用 `nvgGlobalAlpha(nvg, opacity)`，
+    但 DMPanel 的 Render() 方法内部也调用了 `nvgSave(nvg)` + `nvgGlobalAlpha(nvg, dmAlpha/255)`，
+    这会**重置**全局 alpha 为 DMPanel 自己的 dmAlpha 值（如 210/255 ≈ 0.82），
+    而非与父容器的 opacity=0 相乘。
+    
+    结果: 父容器 opacity=0 无法阻止 DMPanel 渲染。
+    普通 UI 子元素（Label/Button文字）正确被隐藏，但 DMPanel 纹理背景可见。
+
+  【修复】
+    将 choicePanel 的隐藏/显示从 opacity 改为 visibility:
+    - 初始: `visibility = "hidden"` (渲染树遍历直接跳过整个子树，包括 DMPanel)
+    - 显示选项: `visibility = "visible"`
+    - 选择后隐藏: `visibility = "hidden"`
+
+    ```lua
+    -- 创建时
+    choicePanel = UI.Panel { ..., visibility = "hidden" }
+    -- 显示
+    state_.choicePanel:SetStyle({ visibility = "visible" })
+    -- 隐藏
+    state_.choicePanel:SetStyle({ visibility = "hidden" })
+    ```
+
+  文件: scripts/screens/TutorialEventScreen.lua (3处修改)
+
+  【教训/模式54: DMPanel(NanoVG自渲染组件)不受父容器 opacity 控制】
+    ⚠️ 任何使用 nvgSave/nvgGlobalAlpha 自行管理 alpha 的 NanoVG 组件，
+    其渲染不会被父容器的 opacity=0 隐藏。原因:
+    - UI 框架通过 nvgGlobalAlpha(opacity) 设置父透明度
+    - 子组件 nvgSave + nvgGlobalAlpha(ownAlpha) 会覆盖而非相乘
+    - nvgGlobalAlpha 在 save/restore 栈内是绝对值设置，不是乘性叠加
+
+    正确做法:
+    - 需要隐藏含 DMPanel 的容器时，用 `visibility = "hidden"` 而非 `opacity = 0`
+    - `visibility = "hidden"` 在 renderWidgetTree 层直接 return，不进入子树渲染
+    - 如果必须要淡入效果，可先 visibility="visible" 再 opacity 0→1 过渡
+
+    自检: 项目中所有使用 `opacity = 0` 隐藏含 DMPanel 子节点的容器，都应改为 visibility
+
+--------------------------------------------------------------------------------
+BUG-48: UIEditOverlay 覆盖层无法交互 — pointerEvents="none" 继承阻断子元素
+--------------------------------------------------------------------------------
+  严重程度: P1 (编辑功能完全失效)
+  发现版本: v1.13.0
+  修复版本: v1.13.1
+
+  【现象】
+    点击"编辑UI"可以打开底部工具栏(标题栏、元素按钮可见)，
+    但覆盖层(overlay)不可点击——无法选中元素、无法拖拽、滑条无法操作。
+    用户描述："能点开编辑ui，但什么也改动不了"
+
+  【根因】
+    CreateElementOverlay 将 overlay 通过 target:AddChild(overlay) 添加为 target 的子元素。
+    而所有屏幕的背景 widget (bgWidget_/bgImageWidget_) 都设置了 pointerEvents = "none"：
+    ```lua
+    bgImageWidget_ = UI.Panel {
+        zIndex = 0, pointerEvents = "none",  -- ← 这里
+        backgroundImage = "Textures/map_background.jpg",
+    }
+    ```
+    UI 框架的 findWidgetAt() 命中测试中：
+    ```lua
+    elseif child.props.pointerEvents == "none" then
+        -- Skip this child entirely  ← 整棵子树被跳过!
+    ```
+    parent 设 pointerEvents="none" → **所有子元素**也被跳过，overlay 永远收不到事件。
+
+    受影响屏幕: MapScreen, ShopScreen, RestScreen, TitleScreen, EventScreen
+    (所有注册了 bg 类型元素的屏幕)
+
+  【修复】
+    UIEditOverlay.Open() 中，添加 overlay 前检查 target 的 pointerEvents：
+    ```lua
+    local pe = target.props and target.props.pointerEvents
+    if pe == "none" then
+        savedPointerEvents_[elemDef.id] = pe
+        target:SetStyle({ pointerEvents = "box-none" })  -- 自身不拦截，但子元素可交互
+    end
+    ```
+    UIEditOverlay.Close() 中恢复原值：
+    ```lua
+    if savedPointerEvents_[id] then
+        target:SetStyle({ pointerEvents = savedPointerEvents_[id] })
+    end
+    ```
+
+  文件: scripts/widgets/UIEditOverlay.lua (Open + Close 两处修改)
+
+  【教训/模式55: pointerEvents="none" 是子树级屏蔽，不仅仅屏蔽自身】
+    ⚠️ 与 CSS 的 pointer-events:none 类似，UI 框架的 pointerEvents="none"
+    会跳过**整个子树**的命中测试，包括后来动态添加的子元素。
+    - "none": 自身+所有子元素均不可交互
+    - "box-none": 自身不可点击，但子元素正常接收事件
+    - "auto": 默认，自身+子元素都正常
+
+    需要在 pointerEvents="none" 的 widget 上叠加可交互子元素时:
+    → 临时改为 "box-none"，用完后恢复
+    → 或将交互层放到**兄弟节点**而非子节点
+
+--------------------------------------------------------------------------------
+BUG-49: MaterialEditOverlay 滑块/Toggle 极大延迟 — 同步磁盘 I/O 阻塞主线程
+--------------------------------------------------------------------------------
+  严重程度: P1 (编辑体验极差,几乎不可用)
+  发现版本: v1.13.0
+  修复版本: v1.13.1
+
+  【现象】
+    拖动滑块时画面卡顿、参数不实时刷新。Toggle 按钮点击后不立即切换视觉状态。
+    用户描述："参数滑块几乎都改不了，好像是有很大延迟"
+
+  【根因】
+    MaterialEditOverlay v2.0 的 onChange 回调调用 UMC.set()：
+    ```
+    Slider.onChange → UMC.set(key, partial)
+                      → UMC.save()
+                        → cjson.encode(OVERRIDES)  -- JSON序列化
+                        → File.new(path)            -- 打开文件
+                        → file:WriteString(json)    -- 写入磁盘
+                        → file:Close()              -- 关闭文件
+    ```
+    滑块拖动时每帧触发 onChange → 每帧执行一次完整的 JSON编码+文件写入。
+    在移动端(I/O慢)尤为严重，主线程被阻塞导致帧率骤降。
+
+    Toggle 问题则是 onClick 修改了局部变量但没有调用 SetStyle 更新按钮视觉。
+
+  【修复】
+    1. 新增 UMC.setQuiet(key, partial) / UMC.overrideQuiet(key, full):
+       只修改内存数据+递增 _version（DMPanel 通过 version 检测变化并刷新），不写磁盘。
+    2. MaterialEditOverlay 所有 onChange 改用 setQuiet，添加 dirty_ 标记。
+    3. 添加"保存"按钮 + saveIndicator_ 显示"*未保存"/"已保存"。
+    4. Close() 时如果 dirty_ 则自动 UMC.save() 一次。
+    5. Toggle 按钮 onClick 中添加 toggleBtn:SetStyle() 立即更新视觉。
+
+  文件: scripts/core/UIMaterialConfig.lua (新增2个API)
+        scripts/widgets/MaterialEditOverlay.lua (v2.1重写)
+
+  【教训/模式56: 高频回调中禁止同步 I/O】
+    ⚠️ Slider/拖拽等每帧触发的回调中，绝对不能有同步磁盘 I/O。
+    正确模式: 高频修改 → 内存缓存 + 版本号递增(触发UI刷新) → 显式保存/关闭时落盘
+    类似的已知案例: 手机端互换左右手(每次触发重新布局+写盘)
+
+    自检: 所有 Slider.onChange / OnPanMove 回调中不应出现文件写入操作
+
+BUG-50: 切屏过渡幕布图标"缩放跳变" — UI坐标空间切屏后尺寸变化
+--------------------------------------------------------------------------------
+  严重程度: P2 (视觉瑕疵,不影响功能)
+  发现版本: v1.14.4
+  修复版本: v1.14.7
+
+  【现象】
+    屏幕过渡动画中,合拢阶段正常,但进入hold(全黑停留)状态时,
+    幕布上的图标花纹突然"放大一小圈",看起来像视野缩放了。
+    最初以为只有第一次切屏出现,后确认每次全屏/窗口尺寸变化后的首次切屏都会出现。
+
+  【误判经历】
+    1. 最初猜测: 50+张nvgCreateImage批量加载导致GL状态异常 → 改为渐进式加载(3张/帧)
+       结果: 未修复。渐进式加载本身无害但不是根因。
+    2. 第二次尝试: HOLD_SETTLE_TIME纯黑等待+重建布局 → 影响了所有切屏,且产生"两张图"闪烁
+       结果: 更糟,用户要求回退。
+    3. 第三次尝试: 检测W/H变化时重新生成布局 → 仍然有一帧旧布局→一帧新布局的跳变
+       结果: 仍然"两张图"。
+
+  【根因】
+    通过日志追踪发现 UI.GetWidth()/GetHeight() 在切屏前后返回不同值:
+    ```
+    TitleScreen: W=1062.1, H=1080.0
+    CodexScreen: W=1003.8, H=1020.7
+    物理分辨率不变: phys=892,907, dpr=1.00
+    ```
+    不同屏幕的UI root布局不同(如ScrollView/padding差异),导致UI坐标空间尺寸不一致。
+    图标布局按旧尺寸(layoutW_×layoutH_)生成,在新坐标空间渲染时,
+    绝对像素位置映射到不同的屏幕比例,产生"缩放"错觉。
+
+  【修复】
+    用 nvgScale 变换补偿坐标空间差异,而非重新生成布局:
+    ```lua
+    -- 渲染图标时,将旧坐标空间映射到当前坐标空间
+    nvgSave(nvg)
+    nvgScale(nvg, W / layoutW_, H / layoutH_)
+    renderIcons(nvg, alpha)
+    nvgRestore(nvg)
+    ```
+    - 在 hold 和 drawCornerCurtain 的 renderIcons 调用处都加了这个补偿
+    - 无需重新生成布局,零跳变,视觉上完全平滑
+    - 记录 layoutW_/layoutH_ 在 generateIconLayout() 时保存
+
+  文件: scripts/core/ScreenTransition.lua
+
+  【教训/模式57: GlobalComponent渲染时UI坐标空间不稳定】
+    ⚠️ UI.RegisterGlobalComponent 的 Render 回调中,UI.GetWidth()/GetHeight() 
+    可能因屏幕切换(UI.SetRoot)而在过渡期间发生变化。
+    不要假设 W/H 在整个过渡动画期间保持恒定!
+    
+    正确模式:
+    1. 布局生成时记录使用的 W/H (layoutW_, layoutH_)
+    2. 渲染时检测当前 W/H 与布局 W/H 的差异
+    3. 用 nvgScale(W/layoutW_, H/layoutH_) 补偿,而非重新生成布局
+    
+    自检: 所有 GlobalComponent 中使用绝对坐标布局的内容,
+         都应该考虑 UI 坐标空间在过渡期间可能变化的情况。
+
+--------------------------------------------------------------------------------
+BUG-51: TP材质切换后参数不生效 — 3处联合根因导致纹理管线完全失效
+--------------------------------------------------------------------------------
+
+  【现象】
+    1. 程序化预设下也显示 TP-纹理边框/TP-叠色 等参数组,调整无任何效果
+    2. 选择 TP 类预设后,切换到另一个 TP 预设,图标/效果仍显示旧预设内容
+    3. 除"整体透明"和"圆角半径"外,所有材质参数都不响应
+
+  【根因】(3处联合导致)
+
+    根因A: isTexturedPipeline 判断用 truthy 而非精确匹配
+    ```lua
+    -- ❌ "procedural" 是非空字符串,truthy = true,所以 TP 组始终显示
+    local isTexturedPipeline = fullParams.pipeline and 
+        (fullParams.pipeline ~= 0 and fullParams.pipeline ~= false)
+    -- ✅ 精确匹配
+    local isTexturedPipeline = (fullParams.pipeline == "textured")
+    ```
+
+    根因B: pipeline toggle 把字符串转为 boolean,永远不产生 "textured"
+    ```lua
+    -- toggle 通用逻辑: "procedural" → true(truthy) → 切换为 false
+    -- RenderAuto 检查 p.pipeline == "textured"(字符串),永远不匹配!
+    -- ✅ 用 pipelineToggle 特殊分支: v and "textured" or "procedural"
+    ```
+
+    根因C: switchPreset() 不清理 dmOpts,旧 TP 参数残留污染新预设
+    ```lua
+    -- ❌ 旧代码: 只清理 userScheme 和 dmParams
+    curOver.dmParams = nil
+    -- ✅ 必须同时清理 dmOpts
+    curOver.dmOpts = nil
+    ```
+
+  【修复】
+    文件: scripts/widgets/MaterialEditOverlay.lua (3处修改)
+    1. 第550行: isTexturedPipeline 改为 `== "textured"` 精确匹配
+    2. 第266行: 新增 pipelineToggle 分支,输出 "textured"/"procedural" 字符串,
+       并在切换后调用 rebuildScrollContent() 刷新 UI(显示/隐藏 TP 参数组)
+    3. 第378行: switchPreset() 中增加 `curOver.dmOpts = nil`
+
+  【教训/模式58: 管线/模式切换的类型一致性】
+    ⚠️ 当一个参数同时是"配置标识"和"UI toggle"时,类型必须保持一致!
+    pipeline = "textured"/"procedural"(字符串枚举)作为渲染分支依据,
+    但 UI 的 toggle 组件只能输出 true/false(boolean),
+    导致写入的值类型与读取的检查逻辑不匹配。
+    
+    正确模式:
+    1. 渲染引擎侧保持字符串枚举（语义清晰）
+    2. UI 侧对"特殊toggle"做专门适配,而非用通用boolean toggle
+    3. 切换管线后必须重建参数 UI（显示/隐藏对应参数组）
+    
+  【教训/模式59: 预设切换必须完全重置用户微调】
+    ⚠️ 预设切换 ≠ 只改 preset 名称!
+    用户对旧预设的微调（dmOpts/dmParams/userScheme）必须全部清除。
+    否则旧参数通过 merge 优先级覆盖新预设的默认值,
+    导致"切了预设但效果没变"的诡异现象。
+
+--------------------------------------------------------------------------------
+BUG-52: 休息结果卡文字暗淡 — Lua不稳定排序导致遮罩覆盖内容
+--------------------------------------------------------------------------------
+
+  【现象】
+    RestScreen中选择"休息"后,结果卡(resultPanel)的文字明显比选择"练习"后的暗淡。
+    两个分支使用完全相同的resultPanel和resultDM_(dmAlpha=180),字体颜色alpha均为255。
+
+  【根因】
+    root_ 的子元素中,overlay遮罩(backgroundColor alpha=120, zIndex=0)和
+    resultPanel(未设zIndex,默认0)的zIndex相同。
+    
+    Widget:GetRenderChildren() 使用 table.sort 按 zIndex 排序,
+    而 Lua 5.4 的 table.sort 是**不稳定排序** — 相同key的元素相对顺序不确定。
+    
+    当overlay遮罩排在resultPanel之后时,半透明深色遮罩(alpha=120)
+    渲染在结果卡内容之上,导致文字变暗。
+    
+    "练习"分支碰巧不受影响,是因为 LootBeam.play(root_, ...) 向 root_ 
+    添加了新子元素,触发 needsZSort_=true 重新排序,
+    恰好产生了正确的渲染顺序(运气因素)。
+
+  【修复】
+    为 resultPanel 和 optionsPanel 显式设置 zIndex=1,
+    确保它们始终排在 overlay遮罩(zIndex=0) 之上:
+    ```lua
+    local resultPanel = UI.Panel {
+        ...
+        zIndex = 1,  -- 必须高于 overlay mask(zIndex=0)
+    }
+    local optionsPanel = UI.Panel {
+        ...
+        zIndex = 1,  -- 必须高于 overlay mask(zIndex=0)
+    }
+    ```
+    
+  文件: scripts/screens/RestScreen.lua
+
+  【教训/模式60: Lua table.sort不稳定 — 同zIndex元素渲染顺序不确定】
+    ⚠️ Lua 5.4 的 table.sort 不保证相同key元素的相对顺序!
+    UI框架中 GetRenderChildren() 按 zIndex 排序,
+    当内容元素与遮罩/overlay的zIndex相同(都是默认0)时,
+    渲染顺序在不同时机(添加/删除子元素触发重排)可能不同。
+    
+    正确模式:
+    1. 遮罩/overlay 始终显式设置 zIndex=0
+    2. 被遮罩覆盖的内容面板显式设置 zIndex≥1
+    3. 不要依赖"插入顺序=渲染顺序" — Lua排序会打破它
+    
+    自检: 搜索所有包含 overlay/mask 的屏幕,
+         确认内容面板的 zIndex 严格大于遮罩的 zIndex。
+    
+    诊断信号: "两个分支代码相同但表现不一致" + "涉及半透明遮罩层"
+         → 首先检查 zIndex 排序问题。
+
+────────────────────────────────────────────────────────────────────────────────
+BUG-53: 图片染色调不动 — UMC.setQuiet浅合并覆盖dmOpts其他字段
+────────────────────────────────────────────────────────────────────────────────
+  位置: MaterialEditOverlay.lua → 图片染色区 onChange回调
+  现象: 调整弃赛按钮的图片染色滑块(色相/饱和度/明度)完全无效
+       但同屏其他按钮的染色可正常调节
+  根因:
+    UMC.setQuiet(key, { dmOpts = { imgTintEnable = on } })
+    → setQuiet做浅合并(OVERRIDES[key][k] = v), 其中k="dmOpts"
+    → 传入的 { imgTintEnable = on } 直接替换了整个dmOpts表
+    → 之前设置的shadowEnable/shadowBlur等字段全部丢失
+    → 弃赛按钮有阴影参数, 被覆盖后触发级联问题
+
+  修复:
+    新增 setImgTintOpt(prop, val) 辅助函数:
+    ```lua
+    local function setImgTintOpt(prop, val)
+        local cur = UMC.get(key) or {}
+        local merged = {}
+        if cur.dmOpts then
+            for k2, v2 in pairs(cur.dmOpts) do merged[k2] = v2 end
+        end
+        merged[prop] = val
+        UMC.setQuiet(key, { dmOpts = merged })
+        markDirty()
+    end
+    ```
+    读取当前完整dmOpts → 合并单个属性 → 写回完整对象
+
+  模式61: "浅合并API的嵌套对象覆盖"
+    当API只做一层浅合并(如 for k,v in pairs(partial) do t[k]=v end)时,
+    传入嵌套对象会整体替换而非深度合并。
+    
+    解决: 在调用侧做 读取-合并-写回 (read-merge-write):
+    1. 先读取当前完整嵌套对象
+    2. 在本地合并要修改的属性
+    3. 将完整合并后的对象传入API
+    
+    类似: 数据库的 UPDATE SET vs REPLACE — 注意区分部分更新和全量替换。
+
+────────────────────────────────────────────────────────────────────────────────
+BUG-54 | 2026-03-17 | TitleScreen 按钮宽度坍塌 — 运行时 Button:SetStyle 隐式重算宽度
+────────────────────────────────────────────────────────────────────────────────
+【现象】有存档时返回标题页，"开始新比赛"按钮宽度从 260 坍塌为 64，文字挤成两行
+【根因】运行时 Button:SetStyle 在检测到 fontSize 变化时自动重算宽度:
+        width = max(64, MeasureTextWidth(text) + padding*2)
+        当 text="" 时: max(64, 0+32) = 64
+        此行为仅在运行时存在，workspace 参考副本的 Button.lua 中无 SetStyle 覆盖
+【关键发现过程】
+  - 前 8 轮基于参考代码分析，猜测各种原因（YGDisplayNone/visible/alignSelf），均未命中
+  - 第 9 轮加猴子补丁(monkey-patch)拦截 SetText/SetWidth + debug.traceback()
+  - 日志输出: btnStart:SetWidth(64) callstack → Button.lua:321 in method 'SetStyle'
+  - 确认: 运行时 Button.lua 有 SetStyle 覆盖，参考副本没有 → 参考代码 ≠ 运行时代码
+【修复】SetStyle 之后单独调用 SetWidth(190) 强制覆盖自动重算结果
+        （width 放在 SetStyle 参数内无效，因为自动重算发生在所有 props 写入之后）
+【模式 62: 运行时库与参考库行为不一致】
+    当 urhox-libs/ 参考代码与运行时行为矛盾时:
+    1. 不要信参考代码，信运行时日志
+    2. 用 monkey-patch + debug.traceback() 追踪实际调用栈
+    3. 高层 API (SetStyle等) 内部可能有隐式副作用
+    4. 同一 SetStyle 调用中 props 的写入顺序和后处理不可控，
+       需要在 SetStyle 之后单独调用 setter 方法来确保最终值
+
+BUG-55 | 2026-03-19 | UMC.get 合并冲突 — CONFIG 的 preset 覆盖 OVERRIDES 的 dmParams
+────────────────────────────────────────────────────────────────────────────────
+【现象】UMC.overrideQuiet 设置 dmParams = D.styled(...)，但视觉始终显示 CONFIG 中的 preset
+【根因】UMC.get() 浅合并: for k,v in pairs(base)...for k,v in pairs(over)
+        CONFIG 有 preset = "哥特-暗金"，OVERRIDES 有 dmParams = D.styled(...)
+        合并后 merged 表同时包含 preset 和 dmParams
+        refreshDMConfig 的 if-elseif 链: catalogKey → preset → dmParams
+        preset 检查在 dmParams 之前 → preset 永远胜出
+【修复】从 CONFIG 中移除 preset 字段，让 dmParams 成为唯一数据源
+        （尝试过 preset = false 的 hack，理论可行但实际未生效，直接移除更可靠）
+【模式 63: UMC.get 浅合并的 key 冲突】
+    当 CONFIG 和 OVERRIDES 存在互斥字段（preset vs dmParams）时:
+    1. 浅合并不会"智能清除"冲突字段，两个都会留在 merged 表中
+    2. 消费端的优先级链决定了哪个生效，不是"后来者覆盖"
+    3. 解法: CONFIG 中不要放会与 OVERRIDES 冲突的互斥字段，或消费端改为优先检查 dmParams
+
+BUG-56 | 2026-03-19 | ApplyDMBackground scissor 裁剪花纹边框
+────────────────────────────────────────────────────────────────────────────────
+【现象】tpBorderTexEnable=true 参数已传入 RenderAuto，但花纹边框不可见
+【根因】ApplyDMBackground 在 DM 渲染前设置 nvgIntersectScissor(modalX, modalY, modalWidth, modalHeight)
+        花纹边框是向外延伸的九宫格: ox = x - sliceLeft - offset
+        scissor 精确裁剪到 modal 矩形 → 外延部分全被裁掉
+【修复】检测 dmResolved_.tpBorderTexEnable 时，动态计算 borderTexMargin:
+        margin = ceil(24 * scale/100) + abs(offset) + 4
+        扩大 scissor 区域: modalX - margin, modalY - margin, ...+ margin*2
+【模式 64: NanoVG scissor 与向外延伸装饰的冲突】
+    使用 nvgIntersectScissor 限制渲染范围时:
+    1. 装饰元素（边框、阴影、光晕）可能超出内容矩形
+    2. 必须根据装饰的延伸量预留 margin
+    3. 九宫格 slice 尺寸 + 用户 offset + 安全余量 = 所需 margin
+
+BUG-57 | 2026-03-23 | PracticeMode 跟拍按钮点击区域被 overflow 裁剪
+--------------------------------------------------------------------------------
+  【问题】
+    鼠标只能点击跟拍按钮很小的一块方形区域，大部分按钮面积无法响应点击。
+  【根因】
+    BattleUIBuilder 创建的 rhythmZone 和 rhythmFrame 都设了 overflow="hidden"。
+    PracticeMode 通过 applySubtraction 放大了按钮（scale 等），但没解除父容器的裁剪，
+    按钮超出原容器范围的部分虽然可见（因为 NanoVG 渲染不受 overflow 限制），
+    但点击事件被 overflow="hidden" 的 hit-test 截断。
+  【修复】
+    applySubtraction 中对 rhythmZone 和 rhythmFrame 追加 SetStyle({ overflow = "visible" })。
+  【教训/模式65: overflow="hidden" 裁剪点击区域而非视觉】
+    在 UrhoX UI 中，overflow="hidden" 不仅裁剪渲染，更会裁剪 hit-test 区域。
+    当子元素被缩放/定位到父容器范围外时，即使 NanoVG 能看到按钮，点击也不会响应。
+    信号：用户说"只能点一小块区域"→ 检查所有祖先节点的 overflow 属性。
+
+BUG-58 | 2026-03-23 | audio:StopSoundType("Effect") 不存在导致 nil 崩溃
+--------------------------------------------------------------------------------
+  【问题】
+    PracticeMode Destroy 时崩溃：attempt to call a nil value (method 'StopSoundType')
+  【根因】
+    UrhoX Lua 绑定中 audio 子系统没有 StopSoundType 方法。这是从其他引擎移植的习惯。
+  【修复】
+    替换为 AudioManager.StopAllSFX（需 nil 安全检查）。
+  【教训/模式66: 不要假设 audio 子系统有批量停止方法】
+    UrhoX audio 全局对象的方法有限，停止音效应通过 AudioManager 封装或逐个 source:Stop()。
+
+BUG-59 | 2026-03-23 | 语音排队机制未接入 Update 导致队列永远不消费
+--------------------------------------------------------------------------------
+  【问题】
+    语音排队系统 playVoice/updateVoiceQueue 实现了，但 updateVoiceQueue(dt) 未在
+    Update 循环中调用，导致语音 voiceBusy 计时器永远不递减，队列永远不消费。
+  【修复】
+    在 Update 的两个路径（正常更新和 exitTimer 倒计时）都调用 updateVoiceQueue(dt)。
+  【教训/模式67: 定时器系统必须接入主循环】
+    实现了基于 dt 的计时器系统（如语音排队、冷却、延迟）后，
+    必须确保其 update 函数在所有运行路径中被调用，包括特殊状态（退出倒计时等）。
+
+BUG-60 | 2026-03-23 | Sound.length 对 OGG 返回值不准（全部报 2.0s）
+  【现象】
+    练习模式 ready 语音"拿着这把电吉他"(10.3s)在说到一半就被切屏了。
+    日志显示 getVoiceDuration("ready") = 2.0s，exitTimer 只有 5.0s（2+3）。
+  【根因】
+    cache:GetResource("Sound", path).length 对 OGG 格式始终返回 2.0s。
+    三个语音文件 ffprobe 实测：rhythm=4.3s, skill_beat=6.2s, ready=10.3s，
+    但 Sound.length 全部返回 2.0s。
+  【修复】
+    硬编码 VOICE_DURATION 表，用 ffprobe 实测值替代 Sound.length。
+    exitTimer = readyDur(10.3) + 1.0 = 11.3s。
+  【教训/模式68: Sound.length 对 OGG 不可靠】
+    引擎 Sound.length 对 OGG 格式返回值不准确（可能与流式解码有关）。
+    需要精确音频时长时，必须用外部工具（ffprobe）实测后硬编码，
+    或改用 WAV 格式（Sound.length 对 WAV 准确）。
+
+BUG-61 | 2026-03-23 | PC端跟拍按钮鼠标可点击区域偏移（GetAbsoluteLayout 坐标不匹配）
+  【现象】
+    鼠标点击节拍按钮时，可点击区域在按钮图片的上方偏移，
+    切换全屏后偏移方向还会变化（偏左）。
+  【根因】
+    UI框架 findWidgetAt() 的坐标链在多层 absolute + overflow 容器下，
+    GetAbsoluteLayout() 返回的坐标与实际渲染位置不一致。
+    尝试过的失败方案：
+    v1: Panel OnPointerDown → 框架不触发
+    v2: 透明覆盖 Button → 可点击区域极小
+    v3: GetAbsoluteLayout() → 坐标偏移（且字段名是 w/h 不是 width/height）
+    v4: 屏幕百分比区域 → 用户评价"太敷衍"
+  【修复 v5】
+    绕过 UI 框架的坐标系统，从已知布局参数手动计算按钮中心坐标：
+    centerX = screenWidth / 2
+    centerY = screenHeight - bottomOffset - containerHeight + frameSize / 2
+    圆形碰撞检测：dx*dx + dy*dy <= r*r（r = frameSize/2 + 15px）
+    监听 ScreenMode 事件，窗口/全屏切换时自动重算。
+  【教训/模式69: UI框架坐标链不可靠时用布局参数手算】
+    当 UI 框架的 hit-test 坐标系在复杂嵌套下失效时，
+    与其反复调试框架内部坐标转换，不如从已知的布局常量直接计算。
+    关键是：锁定计算依据（布局参数）+ 监听尺寸变化事件自动更新。
+
+BUG-62 | 2026-03-24 | 练习模式 offset 无效 + 战斗模式 offset 被覆盖
+  【现象】
+    用户在练习模式调了音频偏移(offset)，但：
+    1. 练习模式中 offset 完全无效（调了和没调一样）
+    2. 进入战斗后 offset 被歌曲自身的 audioOffset 覆盖，用户校准值丢失
+  【根因】
+    问题1: 练习模式的节拍器 tick 也加了 offset。tick 是音频参考（等同于战斗的 BGM），
+    当 tick 和视觉节拍/判定都加了相同 offset，所有东西一起平移 → 无差异 → 无效果。
+    问题2: BattleScreenV2:1988 直接 SetAudioOffset(歌曲offset)，覆盖了用户校准值。
+  【修复】
+    1. 练习模式 tick 改用原始 state_.elapsed（不加 offset），offset 只作用于
+       monkey-patch 的视觉节拍(GetVisibleBeats)和判定(findNearestBeat/GetBGMTime)
+    2. BattleScreenV2 改为叠加：SetAudioOffset(歌曲offset + 用户offset)
+  【教训/模式70: 音频参考不能加 offset】
+    在节奏游戏中，offset 的本质是补偿"音频到达耳朵的延迟"。
+    音频参考本身（BGM/节拍器tick）是"真实时间"，不能被 offset 修改。
+    只有"对音频的响应"（视觉提示、判定窗口）才需要 offset 调整。
+    类比：BGM 什么时候响 = 物理事实，不能改；节拍条什么时候到判定线 = 可以提前/延后。
+
+BUG-63 | 2026-04-04 | 全局组件(RegisterGlobalComponent)切屏后残留
+--------------------------------------------------------------------------------
+  【现象】
+    十二律盘(TwelveToneDiskWidget)在暂停菜单点"重新开始"或"退出"后仍然显示,
+    叠加在新屏幕上方。
+  【根因】
+    UI.RegisterGlobalComponent 注册的组件，其 Update/Render 每帧由全局调度器调用,
+    不随 ScreenManager 屏幕切换而销毁。与普通 UI 元素（跟随屏幕生命周期）不同。
+    BattleScreenV2 的 onRestart/onQuit 未调用 TwelveToneDiskWidget.Hide()。
+  【修复】
+    在 onRestart 和 onQuit 回调中显式调用 TwelveToneDiskWidget.Hide()。
+  【教训/模式71: 全局组件必须显式清理】
+    UI.RegisterGlobalComponent 注册的组件生命周期 = 整个应用,不跟随屏幕。
+    任何可能离开当前屏幕的路径（切屏/重启/退出）都必须显式 Hide/Destroy。
+    信号: 某个 Widget 在切屏后还在 → 检查是否是 RegisterGlobalComponent。
+
+BUG-64 | 2026-04-04 | T() i18n 函数的 default 参数误用导致显示 "[key]"
+--------------------------------------------------------------------------------
+  【现象】
+    商店调音按钮显示 "[shop.tune]" 而非 "调音"。
+  【根因】
+    两个问题叠加:
+    1. zh.json 中缺少 "shop.tune" key
+    2. 代码写成 T("shop.tune", { default = "调音" })，开发者以为 params 是 fallback
+       但 T(key, params) 的 params 只做 {name} 模板插值，不是 default/fallback
+       当 key 不存在时，T() 直接返回 "[shop.tune]"，params 中的 default 被忽略

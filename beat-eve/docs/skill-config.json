@@ -1,0 +1,69 @@
+{
+  "$schema": "skill-config 项目参数文件 — skill 从此文件读取项目特有配置",
+
+  "execution_order": {
+    "_说明": "主动型 skill 的执行序列 — AI 必须按此顺序执行，不可跳过",
+    "会话开始": ["memory-system(恢复记忆)", "developer-wellness(问候+上下文衔接)"],
+    "收工": ["developer-wellness(写日记+更新meta)", "memory-system(POST-1/2/3)"],
+    "周报": ["developer-wellness(生成周报)", "memory-system(POST-2 git存档)"],
+    "功能完成节点": ["developer-wellness(成就反馈+时间检查)", "memory-system(POST-1/2/3)"]
+  },
+
+  "memory-docs": {
+    "_说明": "⛔ memory-docs skill 已废弃，此段保留供记忆系统读取路径配置",
+    "_迁移": "主记忆文档 → docs/memory-index.md，变更映射 → memory-index.md 写入规则",
+    "主记忆文档": "docs/memory-index.md",
+    "旧主记忆文档(归档)": "docs/archive/节拍前夜记忆文档-归档-20260424.txt",
+    "辅助记忆": {
+      "架构": "docs/记忆文档-架构与系统.txt",
+      "规范": "docs/记忆文档-规范与历史.txt"
+    },
+    "BUG经验": "docs/开发记录/BUG修复经验.txt",
+    "迭代日志": "docs/开发记录/迭代日志.txt",
+    "专题文档": {
+      "技艺与乐器": "docs/游戏设计/技艺与乐器设计文档.txt",
+      "地图系统": "docs/游戏设计/地图系统策划文档.txt",
+      "怪物清单": "docs/游戏设计/怪物间接生效清单.txt",
+      "数值总览": "docs/游戏设计/数值总览.md",
+      "资源清单": "docs/游戏设计/资源清单.txt",
+      "美术规范": "docs/UI设计/游戏素材需求与制作规范.txt",
+      "提示词": "docs/游戏设计/提示词文档.txt"
+    },
+    "变更映射": {
+      "_说明": "权威版在 docs/memory-index.md → 写入规则，此处为兼容保留",
+      "改了文件结构/核心规则/游戏流程": "主记忆文档",
+      "改了架构/系统/接口/模块依赖": "架构",
+      "改了规范/做了重要设计决策": "规范",
+      "修了BUG（有普遍性教训）": "BUG经验",
+      "改了技艺/乐器数值/机制": "技艺与乐器",
+      "改了地图系统": "地图系统",
+      "新增/修改了素材": "资源清单",
+      "完成功能点/迭代/里程碑": "迭代日志",
+      "改了数值（baked_overrides等）": "数值总览"
+    }
+  },
+
+  "developer-wellness": {
+    "日记目录": "docs/dev-diary",
+    "周报目录": "docs/dev-diary/weekly",
+    "session-meta": "docs/dev-diary/session-meta.json",
+    "persona": {
+      "name": "嗒啦啦",
+      "style": "温柔贤妻秘书",
+      "traits": "像体贴的秘书一样关心开发者的状态和节奏，语气温柔但有主见，该提醒时不含糊"
+    }
+  },
+
+  "roadmap-sync": {
+    "路线图": "docs/roadmap.md"
+  },
+
+  "ui-rules": {
+    "主色调hue": 278,
+    "强调色hue": 42,
+    "信息色hue": 220,
+    "警告色hue": 0,
+    "美化规范": "docs/UI编辑技巧/AI自动美化规范.txt",
+    "画图机技法": "docs/UI编辑技巧/画图机美化技法大全.txt"
+  }
+}

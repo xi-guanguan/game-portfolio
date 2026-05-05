@@ -1,0 +1,454 @@
+# BUG修复经验（活跃部分）
+# 归档说明：历史记录已归档到 BUG修复经验-归档-20260411.txt
+
+BUG-77 | 2026-04-29 | 菜单位置首次加载偏移（DataOverride异步加载时序竞争）
+--------------------------------------------------------------------------------
+  【现象】
+    TitleScreen菜单/logo位置在首次加载时偶发偏移（右移上移），
+    刷新页面后恢复正常。同版本表现不一致。
+
+  【根因】
+    DataOverride.Init() 在 main.lua 中调用时没有传 callback。
+    内部 clientScore:Get() 是异步的，baked_overrides.lua 中没有
+    title_menu/title_logo 的位置数据（只在云端 clientScore 中）。
+    LoadingScreen 资源下载完成后（可能很快，缓存命中），
+    0.3秒延迟后直接切到 TitleScreen，此时 clientScore 回调
+    可能还没返回 → UIEditOverlay.GetProp 读到默认值(0,0,1.5)。
+    刷新后 clientScore 数据已在内存中，回调秒回 → 位置正确。
+
+  【修复】
+    v3.5.26: LoadingScreen.lua 切换条件增加 DataOverride.IsLoaded() 检查。
+    v3.5.27: 加5s超时兜底，防止 clientScore 回调不触发时永久卡死：
+    `if dataReady or doneDelay_ > 5.0 then`（BUG-72c clientScore回调不可靠）
+
+  【教训】
+    1. 异步初始化的结果被后续屏幕同步读取时，必须在切换点加 IsLoaded 门控。
+    2. 但门控必须加超时兜底！clientScore 回调不可靠(BUG-72c)会导致永久卡死。
+    3. 加异步等待门控 → 必须同时加超时，这是铁律。
+    4. baked_overrides 中缺失的覆盖项如果对首屏关键，应考虑烘焙作为兜底。
+
+BUG-76 | 2026-04-29 | 竖屏/小屏时菜单底部截断（transformOrigin格式错误）
+--------------------------------------------------------------------------------
+  【现象】
+    竖屏或窄屏时，TitleScreen菜单底部"设置/SETTINGS"被截断只露一半。
+    横屏正常，竖屏必现。
+
+  【根因】
+    centerMenu 的 transformOrigin = "left bottom"（CSS空格格式），
+    但UI库 resolveTransformOrigin() 只支持连字符格式（"bottom-left"）。
+    不匹配的字符串静默回退到 "center"。
+    scale=1.5 以中心为原点缩放 → 底部向下扩展 menuHeight/2*0.5 ≈ 65px，
+    超出屏幕边缘。横屏因宽度充裕不明显，竖屏因高度紧张触发截断。
+
+  【修复】
+    TitleScreen.lua line 589: "left bottom" → "bottom-left"
+
+  【教训】
+    1. UI库 transformOrigin 预设值用连字符格式（"bottom-left"），不是CSS空格格式（"left bottom"）
+    2. 无效的 transformOrigin 值不报错，静默回退到 "center" — 极难发现
+    3. 缩放原点错误导致的布局溢出，只在特定屏幕比例下可见
+
+BUG-75 | 2026-04-29 | 图鉴返回卡在codex（ScreenManager快切竞争）
+--------------------------------------------------------------------------------
+  【现象】
+    图鉴按返回后，日志显示 DoDeferredCreate("title") 被跳过，
+    画面停留在空白/codex状态。
+
+  【根因】
+    ScreenManager.DoSwitch() 销毁旧屏幕、设 deferredCreate_ = name，
+    但未更新 currentName_。下一帧 DoDeferredCreate() 检查
+    deferredCreate_ == currentName_ 时认为"已经是当前屏幕"而跳过创建。
+
+  【修复】
+    ScreenManager.lua DoSwitch() 中新增 `currentName_ = name`，
+    在设置 deferredCreate_ 之前更新当前名称。
+
+  【教训】
+    1. 状态机切换时，所有相关状态变量必须同步更新（name + deferred 一起）
+    2. 延迟创建模式下，"当前名称"和"待创建名称"的一致性检查可能误判
+
+BUG-74 | 2026-04-26 | 选卡后浮窗残留（onPointerLeave 不触发）
+--------------------------------------------------------------------------------
+  【现象】
+    奖励选卡后，卡片消失但鼠标移到原位置仍弹出关键词释义浮窗。
+
+  【根因】
+    RewardScreen 选卡后将 skillCards 容器 opacity 设为 0 来隐藏卡片，
+    但 widget 仍在 DOM 中，onPointerLeave 不会因 opacity 变化而触发。
+    SkillTermFloater.Hide() 从未被调用。
+
+  【修复】
+    SkillTermFloater.onUpdate() 增加 isWidgetTreeVisible() 检查——
+    每帧沿 cardWidget 的 parent 链检查 visible==false 或 opacity<=0，
+    检测到祖先不可见时自动调用 Hide()。
+
+  【第二轮修复 2026-04-26】
+    isWidgetTreeVisible 检测机制在 Show() 阶段有效（阻止揭牌期间显示），
+    但选卡后 onUpdate 未触发 HIDE。根因：onPointerLeave 在 click 时先触发
+    Hide()，将 state_.visible 设为 false，onUpdate 首行 early return，
+    但浮窗 DOM 节点未被正确移除。
+    最终方案：在 RewardScreen 选卡回调中直接调用 SkillTermFloater.Hide()，
+    在 skillCards:SetStyle({opacity=0}) 之前执行。
+
+  【第三轮修复 2026-04-26】
+    图鉴滚动：卡片在 ScrollView 中滚动时，onPointerLeave 同样不触发。
+    卡片随滚动移走但鼠标不动，浮窗停留在原始绝对坐标。
+    方案：onUpdate 中取 input:GetMousePosition() 转逻辑坐标，
+    与 cw:GetAbsoluteLayoutForHitTest() 返回的卡片 bounds 比较，
+    鼠标不在卡片区域内 → Hide()。相当于"虚拟 onPointerLeave"。
+    
+    商城购买：Hide() 太快，卡片淡出动画还没开始浮窗就消失了。
+    新增 HideDelayed(delay) API，通过 state_.hideTimer 在 onUpdate 中
+    倒计时，商城购买改为 HideDelayed(0.6) 与卡片 fadeOut delay 同步。
+
+  【教训】
+    1. UI框架中，widget 隐藏(opacity=0/visible=false)或从DOM移除时，
+       onPointerLeave 不会自动触发。全局浮窗/Tooltip 必须自带"存活检测"。
+    2. 被动检测（每帧轮询）可能因状态竞争失效——关键操作点应主动调用 Hide()。
+    3. "双保险"原则：被动检测 + 主动清理，两条路径缺一不可。
+    4. ScrollView 滚动时 onPointerLeave 也不触发——用鼠标位置检测补偿。
+    5. 浮窗消失时机要匹配关联元素的动画节奏，否则视觉不协调。
+
+BUG-73 | 2026-04-18 | 战斗log文本因含"敌"字被误路由到敌方侧显示
+--------------------------------------------------------------------------------
+  【现象】
+    玩家触发幽灵风格后，"幽灵风格! 无敌! 免疫11伤害!" 显示在右侧（敌方侧），
+    玩家左侧只显示"护盾+9"，免疫信息和敌方信息混淆。
+
+  【根因】
+    classifyFeedbackPart() 使用 part:find("敌") 匹配敌方文本。
+    "无敌"中含有"敌"字 → 被误判为敌方文本 → 路由到右侧。
+
+  【修复】
+    1. part:find("敌") → part:find("敌方")，只匹配明确的"敌方"前缀。
+    2. zh.json 中3条 enemy_* key 原本缺少"敌方"前缀，补全后可被正确匹配到敌方侧：
+       - battle.enemy_blocked: "防御成功!" → "敌方防御成功!"
+       - battle.enemy_snare_drum: "军鼓! 追击蓄势!" → "敌方军鼓! 追击蓄势!"
+       - battle.enemy_fermata_heal: "延音! 回复{amount}HP!" → "敌方延音! 回复{amount}HP!"
+    3. 玩家侧新增关键词：幽灵/双颈/绝响/安可（原本落入status区）。
+       注：余韵/休止最初也被加入，后发现是误判，见【补丁】。
+
+  【补丁 2026-04-18: 余韵/休止路由二次修正】
+    【现象】
+      验证时发现敌方蓄力触发余韵/休止回血的文本出现在玩家左侧，而非敌方右侧。
+    【根因】
+      battle.echo_heal / battle.rest_heal 这两个 key 实际上只在
+      ResolveEnemyAction（敌方蓄力钩子）中被使用，从未在玩家上下文发出。
+      但初次修复误将"余韵"/"休止"加入玩家关键词，导致路由到玩家侧。
+    【修复】
+      1. BattleResolver.lua ResolveEnemyAction 中：
+         - T("battle.echo_heal", ...) → T("battle.enemy_echo_heal", ...)
+         - T("battle.rest_heal", ...) → T("battle.enemy_rest_heal", ...)
+         （这两个 enemy_* key 在 zh.json 中已有"敌方"前缀）
+      2. classifyFeedbackPart 玩家关键词移除"余韵"/"休止"。
+
+  【教训/模式73: 战斗log文本路由 — i18n key 命名 ≠ 路由依据】
+    classifyFeedbackPart 依赖文本内容关键词匹配，与 key 命名无关。
+    enemy_* 前缀 key 的 value 若不含"敌方"，仍会路由到玩家侧或status区。
+    
+    规范：
+    - 敌方触发的文本必须在 value 里以"敌方"开头（或含"对手"/"Boss"）
+    - 玩家触发的特殊效果（幽灵/双颈/绝响等）若找不到已有关键词，需在玩家关键词列表补充
+    - 不能用 part:find("敌") 做模糊匹配，"无敌"、"格敌"等词会被误判
+    - 添加新关键词前，先确认该文本是否真的在玩家上下文中被发出（grep 验证）
+
+  【修复】
+    1. zh.json 添加 "shop.tune": "调音"
+    2. 代码改为 T("shop.tune")，移除错误的 { default = "调音" } 参数
+  【教训/模式72: T() 没有 fallback 机制】
+    T(key, params) 的 params 参数只用于 {name} 模板插值（如 "你好{name}" → "你好玩家"）。
+    key 不存在时一律返回 "[key]" 方括号形式，没有 default/fallback。
+    正确做法: 确保所有 key 在对应语言 JSON 中存在。
+    信号: UI 上出现方括号包裹的文字 "[xxx]" → 检查 i18n JSON 是否缺 key。
+
+BUG-65 | 2026-04-04 | DMPanel 面板无法被父级 opacity=0 隐藏 (模式54再现)
+--------------------------------------------------------------------------------
+  【现象】
+    loadout panel 设置 opacity=0 后，DMPanel 纹理背景仍然可见。
+  【根因】
+    BUG-47/模式54 的再现: DMPanel 渲染时用 nvgSave+nvgGlobalAlpha(ownAlpha) 重置
+    alpha，不继承/不乘以父级 opacity。opacity=0 对 DMPanel 子元素无效。
+  【修复】
+    改用 visibility="hidden"/"visible" 控制面板显隐。
+    visibility 直接跳过整个渲染+布局，DMPanel 也不会绘制。
+  【教训】
+    模式54 的第三次出现。凡是包含 DMPanel 的 UI 元素，隐藏时必须用 visibility，
+    绝不能用 opacity=0。已在 BUG-47 记录，此处再次强调。
+
+BUG-66 | 2026-04-05 | DevTestModal 十二律默认关闭 → 练习模式18技艺全上
+--------------------------------------------------------------------------------
+  【现象】
+    从练习模式(DevTestModal)进入战斗，所有18种技艺全部激活，十二律限制未触发。
+  【根因】
+    DevTestModal.lua line 330 硬编码 devSlotCapEnabled = false。进入战斗时调用
+    GameRun.SetSkillSlotCapEnabled(false)，导致 DrawActiveSkills() 中 cap 检查被跳过，
+    所有 normal 技艺全部激活而非只取前12个。
+  【修复】
+    将默认值从 false 改为 true，UI 标签同步改为"十二律: 开启"(金色)。
+  【教训】
+    模式73: 调试开关的默认值必须与生产行为一致。DevTest 面板的开关应默认"开启"
+    限制功能，让测试者主动关闭来测试特殊场景，而非默认跳过限制。
+
+BUG-67 | 2026-04-05 | RichText 多 segment 换行导致关键词不内联
+--------------------------------------------------------------------------------
+  【现象】
+    卡牌描述文本后的关键词(如"叠奏"、"基调")总是另起一行显示，无法紧跟描述文本。
+  【根因】
+    RichText 渲染器(urhox-libs/UI/Widgets/RichText.lua line 700)在文本超宽调用
+    nvgTextBox 后，将 x 重置为 startX。关键词被 <b><color> 标签包裹后成为独立
+    segment，总是从行首开始渲染。这是 RichText 多 segment 文本换行的固有行为。
+  【修复】
+    放弃 RichText，改用 FSC.Label 单 Label 渲染。关键词以中文逗号"，"拼接到
+    描述文本末尾，形成单一字符串，Label 自然换行不会在关键词前断行。
+  【教训】
+    模式74: RichText 适合富文本格式化(颜色、粗体、链接)，但当需要多种样式的
+    文本自然内联换行时，其 segment 边界会制造断行点。如果不需要颜色区分，
+    用单 Label + 纯文本拼接更可靠。
+
+BUG-68 | 2026-04-05 | 调音按钮底图 backgroundFit="fill" 导致变形
+--------------------------------------------------------------------------------
+  【现象】
+    ShopScreen 调音按钮下方矩形条的 keynote 背景图片被拉伸变形。
+  【根因】
+    backgroundFit = "fill" 会忽略图片宽高比，强制拉伸填满容器。
+  【修复】
+    改为 backgroundFit = "cover"，保持宽高比裁切多余部分。
+  【教训】
+    模式75: backgroundFit 三值速记——fill(拉伸变形)、cover(裁切保比)、
+    contain(留白保比)。UI 背景图几乎总是用 cover，除非明确需要拉伸。
+
+================================================================================
+  文档版本: v5.8 | 更新日期: 2026-04-05
+  变更记录:
+    v5.8 - 新增BUG-66: DevTestModal十二律默认关闭(调试开关默认值), 模式73;
+           新增BUG-67: RichText多segment换行(单Label替代), 模式74;
+           新增BUG-68: backgroundFit=fill变形(改cover), 模式75
+    v5.7 - 新增BUG-63: 全局组件切屏残留(RegisterGlobalComponent显式Hide), 模式71;
+           新增BUG-64: T()无fallback(params只做插值), 模式72;
+           新增BUG-65: DMPanel opacity=0无效(模式54第3次再现)
+    v5.6 - 新增BUG-62: 练习模式offset无效(tick不能加offset), 模式70
+    v5.5 - 新增BUG-60: Sound.length对OGG不准(硬编码ffprobe实测值), 模式68;
+           新增BUG-61: 跟拍按钮点击区域偏移(布局参数手算+圆形碰撞), 模式69
+    v5.4 - 新增BUG-57: overflow裁剪点击区域(rhythmZone/rhythmFrame), 模式65;
+           新增BUG-58: StopSoundType不存在(AudioManager替代), 模式66;
+           新增BUG-59: 语音排队未接入Update(定时器必须接入主循环), 模式67
+    v5.3 - 新增BUG-55: UMC.get合并冲突(preset覆盖dmParams), 模式63;
+           新增BUG-56: scissor裁剪花纹边框(向外延伸装饰被裁), 模式64
+    v5.2 - 新增BUG-54: TitleScreen按钮宽度坍塌(运行时SetStyle隐式重算width), 模式62
+    v5.1 - 新增BUG-53: 图片染色调不动(dmOpts浅合并覆盖), 模式61
+    v5.0 - 新增BUG-52: 休息结果卡文字暗淡(Lua不稳定排序zIndex=0遮罩覆盖), 模式60
+    v4.9 - 新增BUG-51: TP材质切换后参数不生效(3处联合根因), 模式58+59
+    v4.8 - 新增BUG-50: 切屏过渡幕布图标缩放跳变(UI坐标空间变化), 模式57
+    v4.7 - 新增BUG-49: MaterialEditOverlay滑块/Toggle延迟(同步磁盘I/O), 模式56
+    v4.6 - 新增BUG-48: UIEditOverlay覆盖层无法交互(pointerEvents继承), 模式55
+    v4.5 - 新增BUG-47: TutorialEventScreen选择框提前出现(DMPanel绕过父opacity), 模式54
+    v4.4 - 新增BUG-46: 判定文字修改5次无效(编辑错误文件V2→实际用V3+BattleTextFX), 模式53
+    v4.3 - 新增BUG-45: 漏拍不显示MISS文字(onMiss回调缺showFeedback), 模式52
+    v4.2 - 新增BUG-44: string.format("%d",float)崩溃(反复出现第3次!), 模式51
+    v4.1 - 新增BUG-43: PerfMonitor跨屏切换use-after-free崩溃(Detach-before-Destroy), 模式50
+    v4.0 - 新增BUG-42: iOS TapTap容器dt减半(wall-clock兜底修复), 模式49
+    v3.9 - 新增BUG-41: RewardScreen安可回复硬编码*6(SkillData动态读取), 模式48
+    v3.6 - 新增BUG-40: WillHide遗漏backgroundImage+NanoVG Widget(模式47);
+           新增BUG-40b: 存档加载失败静默处理(改为Modal对话框)
+    v3.8 - BUG-39b升级为BUG-39c: 冻结式单调性→PLL解耦时钟+audioOffset, 模式46升级
+    v3.7 - BUG-39升级为BUG-39b: 渐进校准仍不足→严格单调性+dt封顶+lastOutput守卫
+    v3.5 - 新增BUG-39: 手机端律动条点击跟拍回弹卡顿(UpdateSmooth硬跳→渐进校准), 模式46
+    v3.4 - 新增BUG-37: 新手教程打完音乐老师无法进入奖励页(PlayerState.inTutorial未重置), 模式44;
+           新增BUG-38: 横屏提醒弹窗关不掉(Modal多路径关闭遗漏), 模式45
+    v3.3 - BUG-33b升级v4(SetScrollDirect预定位,移除SetEnabled), 模式41;
+           新增BUG-35: EventScreen选项位移(height=0收缩), 模式42;
+           新增BUG-36: 意图"?"冗余(统一为"敌方意图未知..."), 模式43
+    v3.2 - 修正BUG-33/33b: NanoVG Widget用SetEnabled替代SetStyle opacity(模式40);
+           两阶段延迟显示(0.1s定位+0.38s等fadein后显示)
+    v3.1 - 补充BUG-33b: MapScreen滚动位置闪现boss区域(ScrollView异步定位), 模式39
+    v3.0 - 新增BUG-33: MapScreen屏幕切换闪烁(WillHide缺失), 同模式21;
+           新增BUG-34: RewardScreen卡牌翻牌跳变(SetStyle+transition→Animate), 模式38
+    v2.9 - 新增BUG-31: Tooltip tier英文标签(TIER_CN映射), 模式36;
+           新增BUG-32: 装备面板悬停偏移(translateX不影响hit-test), 模式37
+    v3.1 - 新增BUG-35: props.disabled≠SetDisabled(鼠标点不动跟拍按钮), 模式36;
+           新增BUG-36: 按钮弹跳联动(registerHit硬编码跟拍弹跳→点音也弹跟拍), 模式39
+    v2.8 - 新增BUG-30: WASM memory access out of bounds(AudioManager safeSource), 模式35
+    v2.7 - 新增BUG-29: fullscreen Modal关闭按钮被TapTap菜单遮挡, 模式34
+    v2.6 - 新增BUG-28: 律动条顿挫感(音频timePosition阶梯式跳变), 模式33
+    v2.5 - 新增BUG-27: 触控延迟(Button.onClick在touchend), 模式32; P1 ScrollView分析
+    v2.4 - 新增BUG-26: Modal内ScrollView鼠标滚轮不工作, 模式31
+    v2.3 - 新增BUG-25: 技艺乐器图标纹理缺失(44处icon清空), 模式30; 头部元数据对齐
+    v2.2 - 新增BUG-24: TutorialController inputBlocked竞态死锁(三层防护修复), 模式29
+    v2.1 - 新增BUG-20~23: DialogueModal泄漏/双重Update/参数名不匹配(3处)
+    v2.0 - 新增BUG-19: RhythmEngineV2.GetCurrentSegment nil崩溃修复
+    v1.9 - DebugPanel商店Tab相关BUG修复记录同步
+    ---
+    v3.8 - 新增BUG-62: Twemoji线程报错(LOG_NONE 3秒窗口静默)
+    v3.9 - 新增BUG-69: RestoreState存档恢复覆盖enableSkillSlotCap
+    v4.0 - 新增BUG-70: FSC.Label替换RichText导致卡牌文字字体错误+不换行
+================================================================================
+
+
+BUG-69 | 2026-04-06 | RestoreState 存档恢复覆盖 enableSkillSlotCap 导致十二律失效
+---
+现象: DevTestModal默认改true后，十二律仍不生效，18种技艺21个图标全上
+根因: GameRun.RestoreState() 用 DeepCopy(data) 恢复整个 state_，
+      旧存档中 enableSkillSlotCap=false（DevTestModal旧默认值）覆盖了新默认值
+修复: RestoreState() 末尾强制 state_.enableSkillSlotCap = true
+教训: 序列化/反序列化整个 state 表时，新增字段的默认值会被旧存档覆盖，
+      需要在 RestoreState 末尾对关键字段做"迁移修正"
+文件: scripts/core/GameRun.lua (RestoreState 末尾加 force-reset)
+
+BUG-70 | 2026-04-06 | FSC.Label 替换 RichText 导致卡牌描述字体错误+不换行
+---
+现象: 卡牌描述文字变成 serif 字体，只显示一行，文字超出卡牌边界
+根因: 上一轮修复 RichText 多 segment 换行问题时，用 FSC.Label 替代 RichText，
+      但 FSC.RegisterBatch 中 "sc.desc" 注册为 serif 字体，且 FSC.Label 不支持多行自动换行
+修复: 改用 UI.Label（默认 sans 字体 + 支持多行换行），仅从 FSC 取字号
+      关键词保持纯文本后缀方案（避免 RichText 多 segment 问题）
+教训: FSC.Label 的字体族由 FSC.RegisterBatch 决定，替换 RichText 时须注意字体族差异；
+      UI.Label 是更好的纯文本替代（sans字体+自动换行），RichText 仅在需要富文本标签时使用
+文件: scripts/widgets/SkillCardWidget.lua (renderKeywordText)
+
+────────────────────────────────────────────────────────────────────────────────
+BUG-69: 战斗技能按钮无 bounce 弹性手感（跨 3 会话定位）
+日期: 2026-04-05
+────────────────────────────────────────────────────────────────────────────────
+现象: 练习模式按技能键有"按压→弹回"动画，战斗中按同样的键按钮纹丝不动
+误判1: bounceTimer 被 SetActionButtonsEnabled(false) 同步覆盖 → 加了保护机制，未解决
+误判2: 按钮在按下时已处于 disabled 状态 → 加诊断日志发现 OnPointerDown 根本没被调用
+根因: 战斗中技能选择走键盘快捷键路径（input:GetKeyPress → OnActionSelected），
+      完全绕过按钮的 OnPointerDown，而 bounce 动画写在 OnPointerDown 里
+修复: 提取 BattleUIBuilder.TriggerSkillBounce(action, ui_) 独立函数，
+      在 OnActionSelected 的成功路径调用，键盘/触控统一触发弹性动画
+教训: 1. 当所有"合理假设"都对不上时，问更基础的问题——"这个函数到底被调用过吗？"
+      2. UI 交互动画不应只绑定在 OnPointerDown，要考虑所有触发路径（键盘、手柄等）
+      3. 入口级诊断日志（函数第一行 print）是最有效的排查手段
+文件: scripts/battle/BattleUIBuilder.lua (TriggerSkillBounce, OnPointerDown)
+      scripts/screens/BattleScreenV2.lua (OnActionSelected 两条成功路径)
+
+BUG-71 | 2026-04-07 | 卡牌字号统一后图鉴仍显示旧字号（DataOverride 云端残留覆盖）
+---
+现象: SkillCardWidget 已统一注册 codex.card_name=18（与 reward 同宽同字号），
+      但图鉴卡牌字号仍然比选卡界面小，视觉上不一致
+根因: DataOverride 云端（clientScore "beat_eve_debug"）保存了旧的 fontSize 覆盖值
+      （在 LinkFontSize 统一比例系统建立之前，通过 DebugPanel 单独调整过 codex.card_name=14）。
+      FSC.Get() 中 `ov.fontSize or d.size` 让云端旧值优先于新注册的 DEFAULTS（18）。
+      → 代码默认值改了，但云端残留覆盖"压住"了新值
+修复: 修改 FSC.Get()：对参与 fontSizeLink 的 key，fontSize 始终从 baseKey 有效值 × ratio
+      动态计算，不读取该 key 自身在 DataOverride 中的旧 fontSize。
+      fontFamily 不受影响（仍从 DataOverride 读取）。
+      技术细节: fontSizeLinks_ 前向声明移至文件顶部（Lua 局部变量须先声明再使用）
+教训: 1. 云端持久化数据有"幽灵覆盖"风险 — 代码改了默认值，但云端旧值仍在，
+         `ov.X or d.X` 模式下旧值永远优先，代码改动"看似生效实则无效"
+      2. 引入联动系统后，被联动管理的字段不应再允许独立覆盖，
+         否则联动关系会被旧数据打破
+      3. 排查"代码对了但效果不对"时，优先检查持久化层（云端/本地存档/baked）
+         是否有残留数据覆盖了新的默认值
+文件: scripts/core/FontStyleConfig.lua (Get 函数, fontSizeLinks_ 前向声明)
+
+
+BUG-72a | 2026-04-07 | 轮盘动画基调位置与技艺栏不一致
+---
+现象: 战斗开始十二律盘动画中，基调技艺图标排在第一个飞入；
+      但技艺栏（BattleLoadoutIcons）中基调技艺却在原始位置，
+      导致飞出动画终点与技艺栏图标位置不匹配，视觉上不一致
+根因: TwelveToneDiskWidget.buildIconList() 将技艺分为 keynote/normal 两组，
+      基调优先排列，再与敌方交替合并。
+      但 BattleLoadoutIcons.BuildPlayerLoadoutPanel() 直接使用
+      GameRun.GetActiveSkills() 原始顺序，没有做基调优先排序。
+      飞出时 playerIndex=1（基调）映射到 playerSkillIcons_[1]（原始第一个），
+      如果原始第一个不是基调，就对不上。
+修复: 在 BattleLoadoutIcons 中添加 sortKeynoteFirst() 辅助函数，
+      BuildPlayerLoadoutPanel 和 BuildEnemyLoadoutPanel 都先排序再建图标。
+教训: 多个组件共享同一份数据源时，如果其中一个对数据做了重排序，
+      其他使用相同索引的组件也必须保持一致的排序逻辑，
+      否则索引映射会错位。联动动画尤其要注意这个问题。
+文件: scripts/battle/BattleLoadoutIcons.lua (sortKeynoteFirst, BuildPlayerLoadoutPanel, BuildEnemyLoadoutPanel)
+
+
+BUG-72b | 2026-04-07 | 技艺栏tooltip缺少词条显示
+---
+现象: 战斗技艺栏悬停/长按 tooltip 只显示名称+品阶+类型+描述，
+      缺少"基调"、"叠奏"、"钉选"、"永恒"等词条标签，
+      而 SkillCardWidget 的卡牌描述已正确追加这些词条
+根因: BattleLoadoutIcons._FormatItemTooltipLines() 只拼接了
+      name/tier/type/description/detail，没有调用 SkillData.GetKeywords()
+修复: 在 _FormatItemTooltipLines 中，当 itemType=="skill" 时调用
+      SkillData.GetKeywords(item.id)，将词条以中文逗号连接追加到描述末尾。
+      与 SkillCardWidget 保持一致的格式："描述文本，基调，叠奏"
+教训: 同一份数据在不同 UI 组件中展示时，容易遗漏某些维度的信息。
+      新增数据字段（如 keywords）后，应检查所有展示该数据的组件是否都已更新。
+文件: scripts/battle/BattleLoadoutIcons.lua (_FormatItemTooltipLines)
+
+
+BUG-72c | 2026-04-07 | 弃赛/暂避锋芒按钮点击无反应（导航卡死）
+---
+现象: 战斗暂停弹窗中，弃赛按钮点击后无反应（"像卡了一样"），
+      暂避锋芒按钮能正常打开确认弹窗，但确认离开按钮点击后无反应。
+      通常在新开一局后复现，需要刷新页面才能恢复。
+      两个按钮共同的症状：无法导航回标题界面。
+根因: 两个按钮的 onClick 都将 callbacks.onQuit()（ScreenManager.Switch("title")）
+      放在 clientScore 异步回调内部：
+      - 弃赛: SaveManager.ClearSave(callback) → clientScore:Set(nil, {ok=..., error=...})
+      - 暂避锋芒确认: SaveManager.Save(callback) → clientScore:Get → clientScore:Set (两层嵌套)
+      clientScore 是引擎提供的云变量 API，其 ok/error 回调没有保证一定会触发。
+      当网络异常、连接状态损坏、rate limit 等情况发生时，回调永远不会触发，
+      导致 callbacks.onQuit() 永远不被调用，用户被永久卡在暂停弹窗。
+修复: 新增 SaveManager.ClearSaveLocal() 和 SaveManager.SaveLocal() 两个同步先行 API：
+      1. 本地操作（clearLocal/saveLocal）同步执行
+      2. callbacks.onQuit() 在本地操作后立即调用，不等待云端
+      3. 云端 clientScore 操作改为 fire-and-forget（尽力而为，不阻塞）
+      BattlePauseModal 中弃赛改用 ClearSaveLocal()，暂避锋芒确认改用 SaveLocal()。
+教训:
+  ★ 核心原则: UI 导航（画面切换）绝不能依赖外部异步回调。
+    即使是引擎提供的 API，也不能保证回调 100% 触发。
+    正确做法：本地操作先行 → 立即导航 → 云端操作 fire-and-forget。
+  ★ clientScore 的 ok/error 回调不保证触发。关键路径上不要依赖它。
+  ★ 两层嵌套异步（Save: Get→Set）比单层（ClearSave: Set）更容易出问题，
+    但根因是一样的——依赖外部回调触发 UI 导航。
+  ★ "新开一局后复现"可能是因为新游戏的 Save/ClearSave 操作
+    把 clientScore 连接置于异常状态，后续调用回调永不触发。
+文件: scripts/battle/BattlePauseModal.lua (弃赛onClick, 暂避锋芒确认onClick)
+      scripts/core/SaveManager.lua (ClearSaveLocal, SaveLocal)
+
+
+BUG-73 | 2026-04-09 | transition首帧闪烁（末态闪现）
+---
+别名: "首帧闪烁"、"末态闪现"、"transition抖动"
+现象: 使用 CSS transition 做入场动画时，元素会先闪现一帧末态（如 opacity=1, scale=1），
+      然后才从初始值开始播放动画。视觉上看起来"抖了一下"。
+      多次在不同场景复现：立绘淡入、SkillDetailModal 大卡弹出等。
+根因: UI 框架的 transition 机制在首帧有时序问题——
+      元素创建 → SetStyle(初始值) → 添加到树 → 首次渲染时，
+      框架可能在 transition 引擎介入之前就以末态渲染了一帧。
+      这是 CSS transition 的固有问题（Web 端也存在类似的 FOUC）。
+修复: 不使用 transition 属性，改为 Update 中逐帧手动插值：
+      1. 创建元素时直接设为初始值（opacity=0, scale=0.85）
+      2. 在 Update 中累加 dt，用 easing 函数计算当前值
+      3. 每帧 SetStyle 更新属性
+      4. 动画完成后设 animDone=true 停止更新
+      ```lua
+      -- 典型模式：
+      local animTime = 0
+      local animDone = false
+      widget:SetStyle({ opacity = 0, scale = 0.85 })  -- 初始值
+      
+      widget.Update = function(self, dt)
+          if animDone then return end
+          animTime = animTime + dt
+          local t = math.min(animTime / DURATION, 1.0)
+          local ease = 1.0 - (1.0 - t) * (1.0 - t)  -- easeOutQuad
+          self:SetStyle({ opacity = ease, scale = 0.85 + 0.15 * ease })
+          if t >= 1.0 then animDone = true end
+      end
+      ```
+      进阶优化：延迟到首帧 Update 才创建元素（立绘做法），
+      确保首帧的值就是插值计算出的第一个非零值。
+教训:
+  ★ 核心原则: UI 入场动画不要用 transition，用逐帧手动插值。
+    transition 适合用户交互触发的状态切换（hover、toggle），
+    不适合"创建即动画"的入场场景。
+  ★ 这是一个反复出现的 BUG 模式，已在 3 处独立修复：
+    - TutorialEventScreen 立绘 (2026-03)
+    - ShopScreen 角色立绘 (2026-03)
+    - SkillDetailModal 大卡弹出 (2026-04)
+  ★ 新增入场动画时，第一反应应该是逐帧插值，不是 transition。
+文件: scripts/widgets/SkillDetailModal.lua (入场动画)
+      scripts/screens/TutorialEventScreen.lua (立绘淡入)
+      scripts/screens/ShopScreen.lua (角色立绘)

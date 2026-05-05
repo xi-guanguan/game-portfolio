@@ -1,0 +1,44 @@
+{
+  "project_name": "方格屋",
+  "project_start_date": "2026-03-28",
+  "current_activity": {
+    "timestamp": "2026-04-04T04:20:00+08:00",
+    "task": "v0.9.56: 手机端全流程视频修复——开门视频+序幕B1预加载swap，用户确认全部正常",
+    "files": ["scripts/main.lua", "scripts/prologue_video.lua", "scripts/grid_transition.lua"],
+    "session_id": "session-20260404-0220"
+  },
+  "last_session": {
+    "date": "2026-04-04",
+    "time": "04:20",
+    "summary": "v0.9.56: 手机端视频全流程修复——开门视频(标题idle预加载)+序幕B1(方格期间预加载)+DIAG清理。分布式预加载架构完成：5个视频分别在不同空闲时段AsyncLoad+swap。用户确认全流程视频播放正常",
+    "next_steps": "手机端视频播放已全部修复，可继续其他功能开发",
+    "version": "v0.9.56"
+  },
+  "doc_health": {
+    "last_synced_version": "v0.9.56",
+    "main_memory_version": "v0.9.56",
+    "arch_memory_version": "v0.9.56",
+    "last_check_time": "2026-03-30T05:30:00",
+    "files_over_threshold": [
+      { "path": "scripts/main.lua", "lines": 4533, "threshold": 1500 }
+    ],
+    "largest_file": { "path": "scripts/main.lua", "lines": 4533 }
+  },
+  "stats": { "total_dev_days": 5, "total_diaries": 5, "current_streak": 5, "longest_streak": 5 },
+  "developer_habits": { "notes": "24小时 GameJam 参赛项目" },
+  "design_decisions": {
+    "theme": "多种认知/心理健康状况——公益科普+叙事闯关",
+    "core_design": "一人一剧情线，一线一疗程组。认知流失进度条+击碎病灶特效+连击combo+对话选择影响buff",
+    "chapters": "Ch1阿尔茨海默(张敬山) Ch2 ADHD(林小北) Ch3抑郁症(苏晚·中文系诗社社长·古诗词方格) Ch4创伤后失忆(赵远航)",
+    "player_identity": "天生共感能力者→心理咨询师→开设'方格屋'工作室。威能来源：共感+舒尔特方格的偶然结合（软奇幻设定）",
+    "prologue": "序章三幕：高中发现能力(=新手教程) → 开设方格屋(=据点) → 张敬山误闯(=第一章开场)",
+    "scientific_stance": "ACTIVE研究作为灵感来源引用，不宣称疗效，加入免责声明",
+    "naming": "《方格屋》",
+    "mvp_scope": "第一章完整5疗程 + 第二三章各3疗程简化版",
+    "core_genre": "视觉小说（方格是嵌入叙事的交互，不是独立关卡）",
+    "chapter_structure": "线性推进（一次打完一个角色再进下一个，不穿插）",
+    "day_system": "保留设计：每次疗程=一天，14天总进度，天间过渡画面",
+    "side_gameplay": "保留设计：自由练习+排行榜+日常引导接客，副玩法不急",
+    "prologue_video_system": "视频/幻灯片系统 v5(v0.9.37): 桌面端视频模式(双播放器预加载)+移动端图片幻灯片模式(22张首尾帧+crossfade), PlatformUtils自动切换, A段5clips+B段6clips全自动推进, 0.16s/字+0.60s停顿"
+  }
+}

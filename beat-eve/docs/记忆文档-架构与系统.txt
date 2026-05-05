@@ -1,0 +1,1026 @@
+================================================================================
+        节拍前夜 - 记忆文档·架构与系统 (第五~八章)
+================================================================================
+
+归属: 节拍前夜记忆文档 拆分子文档
+内容: 五、关键架构模式 / 六、节拍系统参数 / 七、自定义NanoVG控件 / 八、已验证接口
+主文档: docs/节拍前夜记忆文档.txt (第一~四章 + 导航)
+
+================================================================================
+                   五、关键架构模式
+================================================================================
+
+【5.1 双引擎Hook模式】
+
+  SkillInstrumentEngine (玩家) 和 EnemySIEngine (敌方) 采用镜像架构:
+  - 生命周期Hook: OnBattleStart→OnRoundStart→Modify*→On*→OnRoundEnd
+  - 返回效果表而非直接修改状态, 由Resolver统一应用
+  - SIPreviewCalculator 只读镜像, 用于UI预览tooltip
+
+  【子模块注入+主模块代理模式】(迭代#035)
+  大文件拆分采用"子模块注入+主模块代理"模式, 避免循环依赖且调用方零改动:
+  - 主模块定义 helpers_ 表(包含 hasSkill/skillStack/getBT/setBT 等内部工具函数)
+  - 子模块通过 M.init(helpers) 接收依赖, 不 require 主模块
+  - 主模块通过 Engine.Fn = SubModule.Fn 代理挂载, 外部调用方无感知
+  - 已拆分(注入+代理模式):
+    · RhythmModifiers.lua    ← 节拍判定窗口(5函数, 从SIEngine拆出)
+    · DamageDefenseCalc.lua  ← 伤害/防御钩子(2函数, 从SIEngine拆出)
+    · BattleLoadoutIcons.lua ← 装备图标工厂(7函数, 从BattleUIBuilder拆出)
+
+  【纯数据/工厂函数提取模式】(迭代#036)
+  适用于数据表、工厂函数、独立控件等无状态耦合的代码块:
+  - 子模块 return 数据表或工厂函数, 主模块 require 后直接使用
+  - 无需注入helpers, 无需代理挂载
+  - 已拆分:
+    · DrawingMachineData.lua  ← 纯数据表(PARAM_META/GROUPS/PRESETS/CATALOG, 2410行, 从DrawingMachine拆出)
+    · EventScreenEvents.lua   ← 事件定义表(617行, 从EventScreen拆出)
+    · TitleScreenModals.lua   ← 弹窗工厂(CreateRuleModal/CreateSettingsModal, 229行, 从TitleScreen拆出)
+    · ClickExpansionWidget.lua← 独立NanoVG控件(167行, 从MapScreen拆出)
+
+  【十二律ActiveSkill重定向模式】(迭代#039)
+  SIEngine/SIPreviewCalculator的hasSkill/skillStack不再直接查全量技艺,
+  而是重定向到GameRun.HasActiveSkill/GetActiveSkillStack:
+  - GameRun.DrawActiveSkills(): 每场战斗开始时抽取(基调不占槽/钉选优先/种子洗牌)
+  - battleTracking_.activeSkills: 本局激活技艺表, ResetBattleTracking时清空
+  - 调用时机: OnBattleStart(ResetBattleTracking后) + RestartBattleRound
+  - 未启用十二律时(enableSkillSlotCap=false), 全量fallback, 零行为变化
+  - DevTestModal提供开关+槽位数滑块(1-20)用于调试
+
+【5.2 多流种子RNG (Slay the Spire式)】
+
+  5条独立LCG流: map, enemy, battle, loot, event
+  同一种子+同一选择路径 = 完全相同的体验
+  支持快照/恢复 (SaveManager序列化流状态)
+
+【5.3 持久化层 (clientScore API + 本地文件备份)】
+
+  5个独立key (云端 clientScore):
+  - beat_eve_career:  生涯统计 (CareerManager)
+  - beat_eve_codex:   图鉴解锁 (CodexUnlock)
+  - beat_eve_settings: 用户设置 (Settings, v4: +audioOffset ms)
+  - beat_eve_save:    中途存档 (SaveManager)
+  - beat_eve_debug:   GM数据覆盖 (DataOverride, 含overrides+log+version)
+
+  本地文件备份 (v3.0.1+, 仅 beat_eve_save):
+  - 路径: fileSystem:GetAppPreferencesDir("BeatEve","Save") / beat_eve_save.json
+  - 策略: Save双写(云+本地), Load择优(云端vs本地取进度分更高者)
+  - 格式: cjson 序列化的 JSON 文件
+  - 限制: 仅实机可用, 浏览器环境 fileSystem 不可写时静默跳过
+
+  防空数据覆盖 (v1.14.9+, 3层防护):
+  - isValidSave(): seed~=nil AND playerHp>0 AND currentLayer>=1, 刚Init()的空白存档无法通过
+  - Save防降级: 云端写前先读取现有云端数据, 比较进度分(currentLayer×1000+completedNodes×10+skills×5), 新数据更低则拒绝云端写入
+  - Load择优: 云端读取成功后同时读本地, 取进度分更高的那份
+  - _savedAt时间戳: 每次Save自动记录os.time()
+
+【5.3.1 UIMaterialConfig 持久化 (v1.2 三重备份)】
+
+  文件: scripts/core/UIMaterialConfig.lua
+  版本号机制: _version 内部计数器, 每次mutation自增
+    API: UMC.version() 返回当前版本号
+    用途: DMPanel.Render()中比较版本号, 变化时自动刷新渲染
+  
+  三重持久化 (v1.2):
+    1) 本地文件: AppPreferencesDir/BeatEve/StyleLab/umc_overrides_v1.json
+       - 每次 set/override/reset/resetAll/batchSet 自动 save()
+       - 格式: cjson JSON, 只存储有覆盖的key→{field:value}
+    2) 云端备份: clientScore:Set("umc_cloud_v1", OVERRIDES)
+       - save() 时自动同步, load() 时本地为空则从云端恢复
+    3) F12日志: print("[UMC_BACKUP_START]" + JSON + "[UMC_BACKUP_END]")
+       - 每次save()打印完整JSON到控制台, 可手动复制恢复
+  
+  恢复优先级: 本地文件 → 云端clientScore → 默认空覆盖
+    加载: 模块初始化时自动 load(), 合并到 OVERRIDES 表
+  
+  新增字段: userScheme (与preset互斥)
+    userScheme引用UserSchemeManager中的方案名, 实现同一预设的独立副本
+  
+  防mutation: get()返回浅拷贝, 外部修改不影响CONFIG内部状态
+
+【5.3.2 UserSchemeManager 用户方案管理 (v1.1 三重备份)】
+
+  文件: scripts/core/UserSchemeManager.lua
+  用途: 独立存储用户在StyleLab配方实验台配出的DM参数方案
+  API: get(name)/save(name,params)/delete(name)/rename(old,new)/
+       copyFromPreset(newName,presetName)/list()/exists(name)/count()
+  自动迁移: 首次加载时从旧格式(style_lab_presets_v2.json)迁移
+  防mutation: 所有返回值为深拷贝
+
+  三重持久化 (v1.1):
+    1) 本地文件: AppPreferencesDir/BeatEve/StyleLab/user_schemes_v1.json
+    2) 云端备份: clientScore:Set("usm_cloud_v1", schemes_)
+       - persist() 时自动同步, loadFromDisk() 时本地为空则从云端恢复
+    3) F12日志: print("[USM_BACKUP_START]" + JSON + "[USM_BACKUP_END]")
+  
+  恢复优先级: 本地文件 → 云端clientScore → 默认空方案
+
+【5.3.3 常驻服务器 + serverCloud 升级规划 (待实施, v2)】
+
+  状态: 方案讨论完成(v2), 待实施
+  触发: 2026-03-09 引擎更新新增常驻服务器 + 服务端云变量
+  
+  时间线澄清 (来自开发者群 黎叔确认 2026-03-09):
+    - Maker 已更新, 现在就能用 (构建+测试)
+    - serverCloud 不受 3/20 影响, 现在可用
+    - 3/20 TapTap 强更仅影响: 正式发布上线的客户端协议
+    - 结论: 我们可以立即开始实施和测试
+
+  单人单服模型 (黎叔+皓确认):
+    - 启动客户端才有服务器 (不是24小时跑)
+    - 玩家下线 → 服务器空闲 → 自动回收
+    - 数据在 serverCloud, 服务器开不开都在
+    - 黎叔原话: "单服肯定是有点浪费的，但也不是特别大的问题"
+    - 本质: 服务器 = 随客户端启停的"云访问代理层"
+
+  核心突破: serverCloud 可读写任何 userId 的数据
+    → 开发者(userId=1193166727)发布的配置, 任何玩家的服务器都能读取
+    → clientCloud 做不到这一点(只能读自己的)
+
+  目标: 三层配置架构 + 玩家云存档
+    第3层(最高优先): 玩家个人偏好 (serverCloud, 各玩家独立)
+    第2层: 开发者发布配置 (serverCloud, 开发者userId下, 所有人可读)
+    第1层(兜底): 代码内硬编码默认值
+
+  架构:
+    模式: 单人常驻服务器 (persistent_world, max_players=1)
+    入口: entry_client="main.lua" + entry_server="server_main.lua"
+    参考: czk 的 Standalone→C/S 迁移方案 (模拟经营游戏, 同为单人单服)
+
+  功能点:
+    A) 开发者配置发布管线 (核心价值):
+       - 编辑面板新增「发布为全服默认」按钮
+       - client → server 发送 "publish_config" 消息
+       - server: serverCloud:Set(DEV_USER_ID, "dev_defaults_umc", 配置)
+       - 任何玩家连接时: server读Get(DEV_USER_ID, "dev_defaults_umc")
+       - server 推送给 client, 应用为第2层默认
+       → 解决: 开发者调UI不再需要AI搬运JSON, 零token消耗
+
+    B) 玩家云存档 (类Steam云存档):
+       - 现有5个clientScore key → 迁移到 serverCloud (可分阶段)
+       - 图鉴/关卡/设置/存档 → serverCloud 统一管理
+       - 优势: 原子事务(BatchCommit), 多key一致性
+
+    C) Debug面板复活:
+       - 接入 serverCloud 读写
+       - 实时调参, 数据总览, 无需AI参与
+
+  最终架构决策: "两手都要抓" (v3, 2026-03-10)
+    ─────────────────────────────────────────────
+    Hand 1 — serverCloud (开发者体验 + 数据保障):
+      - 实时保存所有UI方案/配置到serverCloud
+      - 防止"老师来了关游戏→数据全丢"的悲剧
+      - 开发者配置发布管线(任何玩家可读开发者默认值)
+    Hand 2 — 导出烘焙到代码 (离线/发布保障):
+      - 一键导出配置 → 烘焙进 developer_defaults.lua
+      - APK/EXE/离线场景下也有正确的默认值
+      - 不联网也不会"开局UI很丑"
+    结论: serverCloud不能替代代码内默认值, 两者缺一不可
+
+  跨平台导出桥: logs/client.log (替代F12方案)
+    ─────────────────────────────────────────────
+    发现: 游戏的 print() 输出 → /workspace/logs/client.log (AI可直接读取!)
+    优势: 无需F12控制台, 无需手动复制, 任何平台(手机/PC/浏览器)均可用
+
+    导出流程:
+      1. 开发者在游戏内点击「导出默认配置」按钮
+      2. 游戏代码执行:
+         print("[DEV_CONFIG_EXPORT_START]")
+         print(cjson.encode(allConfigData))
+         print("[DEV_CONFIG_EXPORT_END]")
+      3. 输出自动写入 /workspace/logs/client.log
+      4. 开发者对AI说: "读取日志更新默认配置"
+      5. AI读取 client.log → 提取标记间的JSON → 写入 developer_defaults.lua
+      6. 完成! 零F12、零复制粘贴、零截图
+
+    与现有截图流程对比:
+      旧: 游戏内调参 → 截图摘要 → 发给AI → AI识图写代码 (费token, 易出错)
+      新: 游戏内调参 → 点击导出 → 说一句话 → AI自动读写 (精确, 省token)
+
+  实施步骤 (分阶段):
+    Phase 1 - 基础通路:
+      1. 开启常驻服务器 (multiplayer.enabled=true, persistent_world)
+      2. 编写 server_main.lua (最小可用: 接收连接 + 配置分发)
+      3. 改造 main.lua 为 client 模式 (连接后请求配置)
+      4. 验证: 构建 → 预览 → 服务器启动 → 客户端连接
+    Phase 2 - 开发者配置发布 + 导出桥:
+      5. UIMaterialConfig 增加 "开发者默认" 加载层
+      6. 编辑面板加「发布为全服默认」按钮
+      7. 编辑面板加「导出默认配置」按钮 (print到client.log)
+      8. server 处理 publish/distribute 消息
+      9. 创建 scripts/config/developer_defaults.lua (统一默认值文件)
+    Phase 3 - 玩家存档迁移:
+      10. 现有 clientScore keys 逐步迁移到 serverCloud
+      11. 兼容层: clientCloud 作为 fallback
+    Phase 4 - Debug面板:
+      12. 复活 Debug 面板, 接入 serverCloud
+
+  serverCloud Key 规划:
+    开发者配置 (存在开发者userId=1193166727下):
+      - dev_defaults_umc: UMC 默认配置
+      - dev_defaults_usm: USM 默认方案
+      - dev_defaults_debug: DataOverride 默认覆盖 (Debug面板数据)
+    玩家存档 (存在各玩家userId下):
+      - player_career:   生涯统计 (替代 beat_eve_career)
+      - player_codex:    图鉴解锁 (替代 beat_eve_codex)
+      - player_settings: 用户设置 (替代 beat_eve_settings)
+      - player_save:     中途存档 (替代 beat_eve_save)
+      - player_umc:      玩家个人UI偏好 (替代 umc_cloud_v1)
+      - player_usm:      玩家个人方案 (替代 usm_cloud_v1)
+
+【5.4 fx_回调表解耦】
+
+  BattleResolver 通过 fx_ 回调表触发视觉效果,
+  不直接依赖 Effects/UIUpdater, 由 BattleScreen 初始化桥接。
+
+【5.5 屏幕切换】
+
+  10个注册屏幕: loading, title, map, codex, rest, reward, shop, encounter, battle_v2, tutorial_event
+  ScreenManager 支持转场动画和延迟切换
+  初始屏幕: loading (DWP加载屏, 下载完成后切到 title)
+
+【5.5.1 DWP 边玩边下系统】
+
+  配置: .project/resources.json → preload_groups: [] (空=全部走DWP)
+  效果: TapTap 首包仅含脚本(~2.5MB), 174MB媒体资源启动后下载
+  
+  实现方案 (LoadingScreen.lua):
+    · UI.Widget:Extend("LoadingWidget") — NanoVG 渲染加载画面
+    · cache:DownloadResources(ALL_RESOURCES, onComplete, onProgress) 主动下载
+    · ALL_RESOURCES 列表硬编码约240个文件路径(音乐/音效/贴图/图片)
+    · OnUpdate(dt) 需由 LoadingScreen.Update(dt) 手动驱动(UI系统不自动调用)
+    · 纹理延迟可用: nvgCreateImage 每0.5s重试, DrawingMachine.getTexture不缓存0
+    · 虚拟最低停留: VIRTUAL_MIN_DURATION=1.0s, timeCap机制防闪屏
+    · 超时30s显示重试按钮, 点击后 cache:CancelDownloadGroup + 重新下载
+    · 下载完成 + displayProgress≥99% → ScreenManager.Switch("title")
+  
+  ⚠️ 失败教训 (迭代#037):
+    · 直接让引擎DWP占位(1x1白色纹理)不可接受 — 2D图片密集型游戏全白
+    · 必须用LoadingScreen先下完所有资源再进游戏
+
+  WillHide 生命周期钩子:
+    ScreenManager.Switch()/Restart() 在触发淡出前调用 currentScreen_.WillHide()
+    用途: 让屏幕处理 backgroundImage 等不跟随父级 opacity 的元素
+    BattleScreen.WillHide(): 直接设置所有带 backgroundImage 的按钮 opacity=0
+      (skillBtns/skillFrames/rhythmBtn/rhythmFrame + 容器级别隐藏)
+
+  ⚠️ backgroundImage 不继承父级 opacity:
+    UI库的 backgroundImage 渲染不受父元素 opacity 影响。
+    设置父容器 opacity=0 时, 子元素的 backgroundImage 仍然可见。
+    必须直接在带 backgroundImage 的元素本身设置 opacity=0。
+
+【5.6 DataOverride 非侵入式覆盖层 (GM专用)】
+
+  核心思路: 覆盖层位于数据消费者和原始静态Lua数据表之间,
+  在 Get() 调用时合并覆盖, 不修改原始数据。
+
+  Hook模式 (每个数据模块):
+    Get(id)    → DataOverride.Apply("module", id, original) → 合并后副本
+    GetRaw(id) → 返回原始数据 (DebugPanel显示用)
+
+  覆盖类型:
+    - Apply(module, key, original): 嵌套表覆盖 (skills/instruments/enemies/events)
+    - ApplyArray(module, arr): 数组索引覆盖 (mapDifficulty/mapSkillQuality等)
+    - ApplyFlat(module, original): 扁平KV覆盖 (audio/mapBaseWeights)
+
+  持久化: clientScore key "beat_eve_debug", 2秒防抖保存
+  日志: 最近200条修改记录, 含时间戳/模块/字段/旧值/新值
+  导出/导入: JSON序列化, Export()打印到控制台
+
+  已Hook模块:
+    - SkillData.Get() / GetRaw()
+    - InstrumentData.Get() / GetRaw()
+    - EnemyData.Get() / GetRaw()
+    - MapData.GetDifficulty/GetSkillQuality/GetInstrumentQuality/GetNormalEnemies/GetBaseWeights
+    - MapGenerator (2处BaseWeights引用→GetBaseWeights())
+    - EventScreen.ApplyEventOverride (title/desc/minLayer/maxLayer/选项text/hint/goldCost)
+    - AudioManager.ApplyOverrides() (启动+DataOverride回调中均调用)
+    - FontStyleConfig.Get(roleKey): fontStyle namespace, ~160个文本角色字体覆盖
+      结构: fontStyle = { [roleKey] = { fontFamily = "impact", fontSize = 20 } }
+      角色分13屏(SCREEN_ROLES): Battle/Title/Map/Shop/Reward/Event/Rest/Codex/Tutorial/Nav/Pause/Career/Encyclopedia/Loading
+      9种字体族: sans/heiti/display/impact/fun/wenkai/mono/serif/fangsong
+      编辑入口: MaterialEditOverlay "字体" Tab
+      实时刷新机制(v1.25.0 — BindWidget 就地更新):
+        - FSC.Label(roleKey, props): 创建 UI.Label 并自动绑定，NotifyChange 时就地 SetStyle
+        - FSC.Button(roleKey, props): 创建 UI.Button 并自动绑定
+        - FSC.BindWidget(roleKey, widget): 手动绑定（isMobile 条件等场景）
+        - FSC.ClearAllBindings(): ScreenManager.DoSwitch 切屏时调用
+        - NotifyChange: 遍历 boundWidgets_ 就地 SetStyle + pcall 清理已销毁 widget + Listen 回调
+        - 已转换: Rest/Map/Reward/Codex/Shop/Event(FSC.Label/Button) Tutorial(手动BindWidget)
+        - 保留原机制: TitleScreen(Update帧同步) LoadingScreen(NanoVG每帧重读) BattleV2(FSC.Listen)
+        - 已删除旧机制: SetupAutoRefresh/DoSilentRebuild/MarkSelfManaged/SCREEN_TO_REGISTER
+
+      LinkFontSize 比例联动系统(v3.4.9):
+        核心思想: 同一组 FSC key 的 fontSize 按注册时的比例恒定联动, 改任意一个
+        都会反算出 base, 再按比例更新所有其他 key。主打"比例不变"。
+        - FSC.LinkFontSize(baseKey, keys): 以 baseKey 为基准注册一组联动 key
+        - 比例 = 各 key 注册时的 DEFAULTS.size / baseKey 注册时的 DEFAULTS.size
+        - 双向联动: 改非 baseKey 时反算 base = newSize / myRatio, 再乘各 key 的 ratio
+        - FSC.Get 对 linked key 的 fontSize 始终从 baseKey 有效值 × ratio 动态计算,
+          不读取 DataOverride 中该 key 自身的旧 fontSize, 避免云端残留覆盖干扰
+        - 用途: SkillCardWidget 卡牌字号统一 — reward(210px)为基准,
+          codex(210px,×1.0) shop/tune(150px,×0.714) sc(120px,×0.571)
+        - FontStyleConfig.lua:22 前向声明 fontSizeLinks_, :345 Get 中动态计算
+
+  DebugPanel (10个Tab, 全部可编辑, 531行主文件 + debug_tabs/11模块共2716行):
+    Audio: 音量滑条(master/music/sfx) + SFX独立音量试听(25个, 0-200%)
+    Skills: 32技艺分tier浏览 + params滑条编辑(BuildParamsSliders) + SFX绑定选择
+    Instruments: 26乐器分tier浏览 + params滑条编辑(BuildParamsSliders) + SFX绑定选择
+    Enemies: 8敌人属性滑条编辑(HP/奏伤/奏加/防御/连防/蓄力帽/金币/鸣伤/鸣加/失败率/AI权重)
+    Shop: 商店价格编辑 (技艺3档×min/max + 乐器4档×min/max + 典藏概率, DataOverride.SetFlat shopPrices)
+    Map: 基础权重(5项) + 难度缩放(4段×4字段) + 技艺品质(概率) + 乐器品质(概率) 全滑条
+    Events: 8事件编辑 (minLayer/maxLayer滑条 + 每选项goldCost + params数值滑条)
+      Events使用SetEventDeep()辅助函数处理3-4层嵌套写入(options→idx→params→field)
+    UI: UIEditOverlay编辑按钮入口(各屏幕), 覆盖统计+重置
+    StyleLab v4.0: 双模式切换 — A=配方实验台(DM参数全编辑+用户方案CRUD via UserSchemeManager)
+      B=UI配置面板(26个UMC元素全覆盖, 按屏幕分组, 内置预设+用户方案选择, 全参数编辑, 自动保存)
+      核心修复: 滑块容器重建机制(切换预设/方案时清空重建, 初始值跟随currentParams)
+      持久化: UMC.set()自动save()+版本号递增→DMPanel自动刷新
+      共享StylePreview(含dmAlpha模拟)+HueBar; 模式B通过UMC.set()运行时覆盖
+    Log: 修改日志查看+清空(最近100条倒序)
+    底部: 全部重置 / 复制摘要 / 同步到项目 / 清除云端 / 回滚 / 保存 / 覆盖计数
+
+  ⚠️ 初始化顺序注意:
+    main.lua: AudioManager.Init() 先于 DataOverride.Init()
+    DataOverride 是异步加载(clientScore:Get回调), 加载完成后自动调用
+    AudioManager.ApplyOverrides() 重新应用音量覆盖。
+
+【5.7 Baked Overrides 持久化流程 (重要! AI必读!)】
+
+  ⚠️ 数据分两层:
+    1. baked层 (scripts/data/baked_overrides.lua): 随代码分发, 项目级默认值
+    2. cloud层 (clientScore "beat_eve_debug"): 用户运行时微调, 叠加在baked之上
+
+  加载顺序: baked先加载 → cloud逐项合并覆盖在上面
+
+  ⚠️⚠️⚠️ 同步覆盖数据到代码的标准流程 (AI必须掌握!):
+  ─────────────────────────────────────────────
+  因为 clientScore 数据在 TapTap 云端, AI无法直接读取!
+  /workspace/logs/ 里没有 client.log (游戏跑在用户浏览器里)!
+  唯一的数据传递通道是: 用户截图 → AI读图 → 写 baked_overrides.lua
+
+  完整步骤:
+    1. 用户在开发者面板中调整数值 (音效/UI/敌人/技艺等)
+    2. 用户点击底栏「复制摘要」→ 弹出全屏Modal显示所有覆盖
+    3. 用户截图摘要界面 → 发送给AI
+    4. AI从截图中识别数据 → 更新 scripts/data/baked_overrides.lua
+    5. AI构建项目 (build)
+    6. 用户打开开发者面板 → 点击「清除云端」按钮
+       → 云端冗余数据清空, 仅保留baked值
+       → 此后摘要只显示新的微调, 不会重复显示已baked的内容
+
+  baked_overrides.lua 数据格式 (直接对照 state_.overrides 结构):
+    return {
+        -- 音量
+        audio = { master = 0.8, music = 0.7, sfx = 1.0 },
+        -- 音效增益
+        audioSfx = { SFXNAME = { gain = 0.67 }, ... },
+        -- 音效绑定 (技艺/乐器→音效路径)
+        sfxBindings = { skill_id = "Sounds/SFX/xxx.ogg", ... },
+        -- UI布局
+        uiLayout = { element_id = { opacity = 0.6, scale = 1.55, translateX = -32 }, ... },
+        -- 技艺参数
+        skills = {
+            skill_id = {
+                params = {
+                    paramName = { label = "标签", value = 0.5, min = 0, max = 1, pct = true },
+                },
+            },
+        },
+        -- 乐器参数
+        instruments = {
+            inst_id = {
+                params = {
+                    paramName = { label = "标签", value = 15, min = 0, max = 100 },
+                },
+            },
+        },
+        -- 敌人属性
+        enemies = {
+            enemy_id = {
+                hp = 100, baseDamageSmall = 8, bonusSmall = 3,
+                defendBase = 5, defendConsecutive = 10,
+                chargeCap = 3, goldReward = 30,
+                baseDamageBig = 15, bonusBig = 5,   -- 仅 canAttackBig 敌人
+                rhythmFailChance = 0.15,
+                aiWeights = { charge = 30, attackSmall = 40, attackBig = 20, defend = 10 },
+            },
+        },
+        -- 事件参数
+        events = {
+            event_id = {
+                minLayer = 2, maxLayer = 12,
+                options = {
+                    ["1"] = {
+                        goldCost = 50,
+                        params = { healHp = 20, successChance = 0.6 },
+                    },
+                },
+            },
+        },
+        -- 地图基础权重
+        mapBaseWeights = { battle = 40, encounter = 20, rest = 15, elite = 15, shop = 10 },
+        -- 难度缩放 (索引 "1","2","3","4")
+        mapDifficulty = {
+            ["1"] = { hpScale = 1.0, dmgScale = 1.0, goldMin = 15, goldMax = 25 },
+        },
+        -- 技艺品质概率 (索引 "1","2",...)
+        mapSkillQuality = {
+            ["1"] = { beginner = 70, advanced = 25, expert = 5 },
+        },
+        -- 乐器品质概率 (索引 "1","2",...)
+        mapInstrumentQuality = {
+            ["1"] = { common = 60, tuned = 30, custom = 8, legendary = 2 },
+        },
+    }
+
+  摘要格式解读 (AI从截图识别时的对照表):
+    ┌──────────────────────────────────┬──────────────────────────────────────────┐
+    │ 摘要显示                         │ baked_overrides.lua 格式                  │
+    ├──────────────────────────────────┼──────────────────────────────────────────┤
+    │ 【音效增益】                      │                                          │
+    │ DEFEND_BLOCK: 67%                │ audioSfx.DEFEND_BLOCK.gain = 0.67        │
+    │ 【音量】                          │                                          │
+    │ master = 80%                     │ audio.master = 0.8                       │
+    │ 【UI布局】                        │                                          │
+    │ 透明度=60%                       │ uiLayout.xxx.opacity = 0.60              │
+    │ 缩放=155%                        │ uiLayout.xxx.scale = 1.55                │
+    │ X偏移=-32                        │ uiLayout.xxx.translateX = -32            │
+    │ 【技艺】                          │                                          │
+    │ skill_id:                        │ skills.skill_id.params.name =            │
+    │   params.name.value = 0.5        │   { ..., value = 0.5 }                   │
+    │ 【乐器】                          │                                          │
+    │ inst_id:                         │ instruments.inst_id.params.name =        │
+    │   params.name.value = 15         │   { ..., value = 15 }                    │
+    │ 【敌人】                          │                                          │
+    │ enemy_id:                        │ enemies.enemy_id.hp = 100                │
+    │   hp = 100                       │ enemies.enemy_id.aiWeights.charge = 30   │
+    │   aiWeights.charge = 30          │                                          │
+    │ 【事件】                          │                                          │
+    │ event_id:                        │ events.event_id.minLayer = 2             │
+    │   minLayer = 2                   │ events.event_id.options["1"].params.     │
+    │   options.1.params.healHp = 20   │   healHp = 20                            │
+    │ 【地图权重】                      │                                          │
+    │ battle = 40                      │ mapBaseWeights.battle = 40               │
+    │ 【难度/品质】(通用格式)            │ mapDifficulty/mapSkillQuality/...        │
+    │ 1:                               │ ["1"] = { field = value }                │
+    │   hpScale = 1.2                  │                                          │
+    └──────────────────────────────────┴──────────────────────────────────────────┘
+    注意: 百分比类的 (透明度/缩放/成功率) 存储时要除以100!
+          音效百分比也要除以100! (67% → 0.67)
+          偏移/边距/高度/HP/伤害等 直接存原值, 不需要换算
+          技艺/乐器 params 需完整复制 { label, value, min, max, step?, pct? } 结构
+
+  UI元素ID与摘要标签对照:
+    事件背景         → event_bg
+    玩家立绘(事件)    → event_portrait
+    商店背景         → shop_bg
+    玩家立绘(商店)    → shop_player_portrait
+    老板立绘(商店)    → shop_boss_portrait
+    顶部栏(商店)     → shop_top_bar
+    休息背景         → rest_bg
+    标题背景         → title_bg
+    标题Logo        → title_logo
+    设置按钮         → title_settings
+    地图背景         → map_bg
+    顶部状态栏(地图)  → map_top_bar
+    导航图例(地图)    → map_legend
+    玩家立绘(战斗)    → battle_player_portrait
+    敌方立绘(战斗)    → battle_enemy_portrait
+    玩家信息(战斗)    → battle_player_info
+    敌方信息(战斗)    → battle_enemy_info
+    意图标签(战斗)    → battle_intent
+    敌方装备(战斗)    → battle_enemy_loadout
+    玩家装备(战斗)    → battle_player_loadout
+    技能按钮区(战斗)  → battle_skill_zone
+    跟拍按钮(战斗)    → battle_rhythm_btn
+    ── 含冒号的复合ID表示per-entity覆盖 ──
+    敌方立绘(战斗) [amateur_singer] → battle_enemy_portrait:amateur_singer
+  ─────────────────────────────────────────────
+
+【5.8 UIEditOverlay 可视化拖拽编辑系统】
+
+  文件: widgets/UIEditOverlay.lua
+  功能: 在游戏画面上叠加半透明方块, 用户可拖拽移动/滑条微调UI元素位置
+
+  核心结构:
+    PROP_DEFS: 属性定义表 (label/min/max/fmt/scale)
+      opacity, height, translateX, translateY, left, right, scale, bottom
+
+    ELEMENTS: 屏幕→可编辑元素注册表
+      每个元素: { id, label, defaults, props, draggable, dragProps }
+      已注册屏幕: Event(2), Shop(4), Rest(1), Title(3), Battle(8), Map(3)
+      总计: 21个可编辑元素
+
+    GetElementStyle(elementId, defaults, context): 读取覆盖值
+      回退链: context-specific → generic → default
+    GetProp(elementId, prop, default, context): 单属性读取
+    SetProp(elementId, prop, value, default): 写入覆盖
+
+    ScopedId(baseId): 根据scopeMode_返回复合ID
+      "global" → baseId
+      "specific" → baseId .. ":" .. context_.id
+
+    CreateEditButton(screenName, getTargets, parentWidget, contextInfo):
+      各屏幕调用此函数创建编辑按钮, contextInfo可选
+
+  per-entity覆盖 (战斗/事件屏幕):
+    战斗: contextInfo = { id = enemyId, label = eData.name }
+    事件: contextInfo = { id = event.id, label = event.title }
+    切换 [全局] / [仅:xxx] 按钮控制写入目标
+
+  ⚠️ 扩展新的可编辑元素步骤 (AI开发指引):
+  ─────────────────────────────────────────────
+  当需要让新的UI元素支持拖拽/调整时, 按以下4步操作:
+
+  步骤1: UIEditOverlay.lua → ELEMENTS 表添加元素定义
+    UIEditOverlay.ELEMENTS["ScreenName"] 中添加:
+    {
+        id = "screen_element_name",     -- 全局唯一ID, 格式: 屏幕_元素
+        label = "显示名称",              -- 中文标签
+        defaults = { translateX = 0, translateY = 0 },  -- 默认值
+        props = { "translateX", "translateY" },          -- 可编辑属性列表
+        draggable = true,               -- 是否支持拖拽
+        dragProps = { x = "translateX", y = "translateY" }, -- 拖拽映射
+    }
+
+  步骤2: 对应屏幕的 UI 构建代码中, 给目标元素应用 GetProp
+    local tx = UIEditOverlay.GetProp("screen_element_name", "translateX", 0)
+    local ty = UIEditOverlay.GetProp("screen_element_name", "translateY", 0)
+    -- 如有per-entity需求, 传第4个参数 context:
+    local tx = UIEditOverlay.GetProp("screen_element_name", "translateX", 0, entityId)
+
+  步骤3: 屏幕的 CreateEditButton 中, targets 表添加该元素
+    local editBtn = UIEditOverlay.CreateEditButton("ScreenName", function()
+        return {
+            screen_element_name = root:FindById("elementNodeId"),
+            -- ...其他已有元素
+        }
+    end, rootWidget, contextInfo)
+
+  步骤4: DataOverride.lua → GetReadableSummary → uiElementLabel 表添加标签
+    screen_element_name = "显示名称(屏幕)",
+
+  步骤5(可选): 如果新增了屏幕, 还需在该屏幕的Create/Enter中调用
+    CreateEditButton, 并在 Return 时确保 UIEditOverlay.Close()
+  ─────────────────────────────────────────────
+
+【5.8.1 MaterialEditOverlay 游戏内材质编辑覆盖层】
+
+  文件: widgets/MaterialEditOverlay.lua (~1192行)
+  功能: 在游戏运行中叠加浮动面板, 实时调整 DMPanel 材质参数(预设/覆盖/图片染色)
+
+  核心结构:
+    SCREEN_KEYS: 屏幕→configKey[]映射表 (13个屏幕, 26个configKey)
+      Battle → battle.skillPanel, battle.infoBar
+      Title  → title.buttonArea
+      Map    → map.navPanel, map.topBar
+      Shop   → shop.itemCard, shop.itemCardInstrument, shop.topBar
+      ... 等
+
+    CreateEditButton(screenName, parentWidget, opts):
+      各屏幕调用此函数创建「编辑材质」按钮 (仅GM模式显示)
+      opts.onPause / opts.onResume: 战斗时停回调
+      按钮定位: position=absolute, right=8, bottom=42 (在UIEditOverlay按钮上方)
+
+    Open(screenName, parentWidget, opts):
+      弹出浮动面板: 元素选择器 + 预设切换 + 6个快捷滑块 + 图片染色
+      快捷滑块: 透明度/圆角/亮度/顶部反光/饱和度/色相
+      图片染色: 仅catalogKey且tintable=true时显示, HSB+Alpha滑块
+        使用setImgTintOpt()辅助函数避免dmOpts浅合并覆盖(BUG-53)
+      打开时自动调用 onPause (战斗时停)
+
+    Close():
+      关闭面板, 自动调用 onResume (战斗恢复)
+
+  与UIEditOverlay的关系:
+    UIEditOverlay: 调整UI元素位置/缩放 (拖拽)
+    MaterialEditOverlay: 调整UI材质外观 (DMPanel参数)
+    两者独立运行, 各屏幕同时集成两个按钮
+
+  已集成屏幕: Title, Map, Shop, Event, Rest, Battle(含时停)
+
+  数据流: 滑块修改 → UMC.set()/UMC.setOverride() → UMC._version++
+    → DMPanel.Render()检测版本变化 → ApplyConfig()重新读取参数 → 实时刷新
+
+【5.9 GameTheme 全局主题色字典】
+
+  文件: core/GameTheme.lua (~557行)
+  用途: 所有UI颜色的单一来源(Single Source of Truth), 替代散落在各文件的 local COLORS/TC 硬编码
+
+  结构:
+    §2 全局色 — 直接字段 (GT.panelBg, GT.textPrimary, GT.accent, GT.gold 等)
+    §3 SCREEN_OVERRIDES — 按屏幕名索引的颜色覆盖表 (18个屏幕)
+
+  已注册屏幕 (SCREEN_OVERRIDES):
+    title, map, shop, reward, event, battle, navigation, pause, codex,
+    rest, tutorial, career, encyclopedia, tutorialModal, dialogue,
+    encounter, rhythmTrack (+ 全局默认色)
+
+  API:
+    GT.screenColors(name) → 返回合并后的COLORS表 (全局默认 + 屏幕覆盖)
+    GT.withAlpha(color, alpha) → 返回新表 {r,g,b,newAlpha} (不修改原表)
+    GT.tint(color, factor) → 亮度缩放 (>1变亮, <1变暗)
+
+  使用方式 (各屏幕/Widget):
+    local GT = require("core.GameTheme")
+    local COLORS = GT.screenColors("screenName")
+    backgroundColor = COLORS.panelBg
+    fontColor = GT.textPrimary       -- 也可直接用全局色
+
+  不迁移范围 (P6扫描确认):
+    - 战斗功能色 (attack=红/defend=蓝/heal=绿, 语义强耦合)
+    - 日志着色函数 (text:find→color 运行时映射)
+    - Debug/开发工具颜色 (非玩家可见)
+    - 粒子/特效动态混色 (与tierColor等运行时数据混合)
+
+【5.10 i18n 国际化系统 (v1.19.0)】
+
+  → 独立文档: docs/开发记录/i18n国际化说明.txt
+  核心文件: scripts/i18n/init.lua + docs/zh.json (234 key, 符号链接到 scripts/i18n/zh.json)
+  全局函数: T(key, params?) — 所有模块可用
+
+================================================================================
+                  六、节拍系统参数
+================================================================================
+
+  【6.1 V1 节拍系统 (RhythmEngine)】
+
+  BPM: 75 (默认), 遗物metronome可降低
+  拍数: 4 拍/回合
+  判定窗口: beatDuration * 0.4 (前后各半), 技艺rhythm_mercy扩至0.55
+  beatDuration: 60/75 = 0.8s
+  totalDuration: 0.8 * 4 = 3.2s
+  判定逻辑: |elapsed - beatCenter| <= halfWindow
+  三状态: pending/hit/miss (窗口外点击=抢拍miss, 超过窗口未击=漏拍miss)
+  任意一拍miss → 跟拍失败 (tenacity技艺可豁免一次)
+
+  【6.2 V2 节拍系统 (RhythmEngineV2 + RhythmTrackV2)】
+
+  状态: V2 已完全替代 V1, V1相关文件已全部删除
+
+  驱动方式: PLL(锁相环)解耦视觉时钟 (AudioManager.GetBGMTime())
+    视觉时钟独立于音频引擎, 每帧 dt×rate 匀速推进, 天然无回弹。
+    通过速率微调(±几%)柔性追踪音频时钟:
+      rate = clamp(1.0 - drift × DRIFT_GAIN, 0.5, 1.5)
+      drift = smoothTime - rawTime (正=超前减速, 负=落后加速)
+      DRIFT_GAIN=3.0: 10ms漂移→3%修正→约0.3s收敛
+      大漂移(>150ms): 硬重置(seek/暂停恢复/循环)
+    GetBGMTime() 返回视觉时钟值(渲染+判定共用),
+    GetBGMTimeRaw() 返回原始音频值(调试/监控)。
+    lastOutput 单调性兜底保留为安全网。
+  音频偏移: audioOffset_ (秒) 在 GetBGMTime/GetBGMTimeRaw 内部叠加,
+    补偿设备音频延迟(蓝牙耳机/WebView)。Settings 存 ms(-300~+300),
+    启动时 main.lua 同步到 AudioManager。12处调用点零修改自动生效。
+    正值=音频延迟→时间轴前移, 与 osu!/StepMania 惯例一致。
+    API: Settings.SetAudioOffset(ms) / AudioManager.SetAudioOffset(seconds)
+  帧率: engine:SetMaxFps(0) 解锁上限(main.lua Start()开头)
+
+  BGM池系统 (AudioManager.GetBattleBGM):
+    battleBGMPools_ 分3个池, 根据敌人tier随机选曲:
+    ┌──────────┬──────────────────────────────────────────┬────────┐
+    │ 池       │ BGM                                      │ 选曲   │
+    ├──────────┼──────────────────────────────────────────┼────────┤
+    │ normal   │ 小怪1(BPM100)+小怪备用(BPM102)+一层小怪3(BPM109) │ 3选1随机 │
+    │ elite    │ 一层精英1(BPM100)+一层精英2(BPM144.8)      │ 2选1随机 │
+    │ boss     │ 一层boss(BPM145)                          │ 固定    │
+    └──────────┴──────────────────────────────────────────┴────────┘
+    规则: 相邻两场不重复 (lastPicked_[tier] 记录)
+    返回: bgmPath, beatMapPath
+
+  节拍图: JSON格式 (assets/BeatMaps/, 10个)
+    结构: { bpm, offset, intro_end, beats[], beat_positions[], downbeats[], segments[] }
+    offset: 首拍时间位置 (含+0.55s播放延迟补偿)
+    intro_end: 前奏结束时间, 决定战斗准备/倒计时阶段时长
+    segments[]: 段落标记 (start/end/label, 驱动舞台背景视觉)
+
+  节拍图生成工具: scripts/tools/BeatMapGenerator.lua
+    输入: BPM, duration(秒), introHint(秒)
+    输出: JSON节拍图文件
+
+  判定窗口 (固定值, 不随BPM变化):
+    HIT半窗:     ±120ms (基准)
+    PERFECT半窗: ±50ms  (基准)
+    乐器修正: metronome → 窗口×1.30+PERFECT回1HP; quick_beat → ×1.10;
+              baton/pipe_organ → 窗口缩小(windowPenalty)
+    来源: SIEngine.GetV2Windows() → { hitHalf, perfectHalf }
+
+  3+1小节结构 (标准模式):
+    拍1-3: 节奏跟拍 (需要按时点击, 有HIT/PERFECT/MISS判定)
+    拍4:   抉择拍 (选择技能, 无时间判定)
+
+  钢琴模式 (Piano, 遗物piano):
+    拍1/3: 节奏跟拍
+    拍2/4: 抉择拍 (双行动, 一小节选2个技能)
+
+  miss机制:
+    默认miss容错: 2次 (超过→跟拍失败, tenacity可豁免)
+    missCooldown: 0.15s (V1为0.3s)
+
+  GetCurrentSegment(): 根据BGM时间返回当前段落
+    ⚠️ 防御性设计: 超出segments范围时返回nil, 调用侧需 seg and seg.label
+
+  UI渲染 (RhythmTrackV2):
+    判定线位置: 轨道左侧 20% 处
+    拍点滚动: 右→左, 速度 = pixelsPerSecond (动态计算)
+    前瞻/后看: LOOK_AHEAD=3.0s, LOOK_BEHIND=0.8s
+    拍点形状: 圆形(节奏拍) / 菱形(抉择拍)
+    颜色: pending(灰/金) / hit(绿) / perfect(金) / miss(红)
+    特效: 爆发粒子+光环(命中), 几何粒子(Geometry Dash风格▲■◆⬡), 裂纹(miss), 接近高亮(30px范围放大)
+      光环三层: 内层闪光(前30%寿命) + 外层扩散环 + 柔光晕(radialGradient)
+      几何粒子: 3+min(combo,5)个, 随机形状+旋转+重力(280), 空气阻力(0.98)
+      数据结构: self.halos_={x,y,age,life,r,g,b,ringSpeed}, self.geoParticles_={x,y,vx,vy,rot,rotSpd,size,shape,life,age,r,g,b}
+    COMBO显示: comboDisplayTimer_计时控制(非永久), 里程碑触发(前20每5次/20后每PERFECT), 最后0.5s淡出
+      GOOD命中不涨combo, 不持续显示combo数
+
+  战斗流程 (BattleScreenV2):
+    countdown(3拍Ready-Steady-Go) → BGM播放 →
+    [show_intent → rhythm → action → resolve → result] × N小节 →
+    done(返回标题)
+
+  模块复用:
+    BattleUIBuilder, BattleUIUpdater, BattleResolver, BattleEffects,
+    BattleLogic, SIEngine, EnemySIEngine, EnemyAI, GameRun
+
+================================================================================
+                  七、自定义NanoVG控件
+================================================================================
+
+  所有自定义控件使用 UI.Widget:Extend("Name") 模式:
+  - Init(props): 初始化, 调用 UI.Widget.Init(self, props)
+  - OnUpdate(dt): 每帧更新
+  - Render(nvg): NanoVG 绘制 (引擎自动调用)
+  - self:GetAbsoluteLayout() → {x, y, w, h}: 获取绝对坐标
+
+  ParticleWidget (576行):
+    通用粒子系统(多类型: 攻击/防御/蓄力/治疗等, 带重力/渐隐)
+
+  MapGraphWidget (663行):
+    网络地图NanoVG渲染(Bezier曲线边/节点状态/Boss光环/脉冲动画)
+
+  StageBackgroundWidget (382行):
+    舞台背景(渐变天空/地板/聚光灯/飘浮粒子)
+
+  PauseMenu (1048行):
+    通用暂停菜单(音量滑条/UI缩放/种子显示/存档退出/放弃)
+    v2新增: ScrollView包裹/手机端左右手交换Toggle/跟拍按钮缩放滑条/技能区缩放滑条
+    PC端: 键位绑定面板(点击捕获按键/重置默认)/GetKeyDisplayName显示映射
+
+  SkillTooltipWidget (428行):
+    全局技能tooltip(NanoVG覆盖层/锚点定位/淡入动画)
+    支持多行彩色文本 + 自动换行(nvgTextBox)
+    v3.4新增: 关键词彩色渲染(基调/叠奏/钉选/调音/永恒)+点击关键词弹出释义
+    API: Show(lines, bounds) / Hide() / IsVisible()
+    API: ScheduleShow(lines, bounds, delay, onActivate) / CancelSchedule()
+    用途1: 技能按钮hover详情 (BattleUIUpdater.BindTooltipDataFn)
+    用途2: 装备图标tooltip (BattleUIBuilder, PC:hover / 手机:长按+滑动)
+
+  SkillDetailModal v2.1 (~310行):
+    杀戮尖塔风格技艺大卡详情浮窗(全屏overlay, 非Modal窗口)
+    v2重写: 去掉Modal窗口chrome, 改为UI.PushOverlay悬浮大卡
+    v2.1: QueueOverlay渲染+DMPanel美化+入场动画+音效
+    核心: 复用SkillCardWidget.Create(skill, {mode="reward"})并CSS scale等比放大
+      桌面端: scale=1.5, 手机端: scale=1.3
+    布局: 桌面=flex row [左术语列][等比大卡][右术语列], 手机=垂直ScrollView
+    术语面板: splitTermsLR()交替分配左右列, 每条含名称+释义
+    术语分两类: 技艺属性(橙色{255,140,60},KeywordDict) / 游戏术语(青色{100,200,255},GameTermDict)
+    渲染层级: overlay_.Render覆写→QueueOverlay将子树推迟到overlay阶段
+      解决从Modal(乐录等)内打开时被Modal遮挡的问题
+    UI美化: 术语条目用DMPanel(panel预设+自适应色相), 词条名标签用DMPanel(badge预设)
+      左右术语面板容器用DMPanel(panel_dark+glass技法)半透明底衬
+    入场动画: overlay淡入(opacity 0→1, 0.2s) + 内容弹出(scale 0.85→1, opacity 0→1, 0.25s)
+    入场音效: screen_whoosh.ogg
+    交互: 点击半透明背景关闭(UI.PopOverlay + root:RemoveChild)
+    API: Open(skill, opts) / Close() / IsOpen() (接口不变)
+    接入场景:
+      - 战斗loadout图标: 点击→冻结战斗+大卡 (BattleLoadoutIcons.SetOnSkillInspect)
+      - EncyclopediaModal: codex_card点击→大卡
+      - CodexScreen: 已解锁codex_card点击→大卡
+      - RewardScreen: 右键/长按→大卡(左键保留选卡)
+      - ShopScreen: 直接点击卡面→大卡(v2改为onClick, 不再用右键/长按)
+
+  SkillCardWidget.onInspect:
+    v3.5新增: 右键(PC onPointerDown+IsSecondaryButton) / 长按(移动端onLongPress) 触发
+    竖向+横向布局均支持，与onClick互不冲突
+
+  SkillCardWidget.hover悬浮效果:
+    v3.5新增: 有交互回调(onClick/onInspect)且未置灰时自动启用
+    竖卡(reward/shop/codex_card): translateY=-8, scale=1.05, 上浮+轻微放大
+    横卡(codex/tuning/compact): translateY=-4, 轻微上浮
+    过渡动画: transition="translateY 0.15s easeOut, scale 0.15s easeOut"
+    通过 onPointerEnter/onPointerLeave 驱动
+
+  TitleBackgroundWidget (220行):
+    标题动画背景(16音符粒子/双光环/20星星/舞台光)
+
+  FloatingTextWidget (109行):
+    浮动数字(弹跳缩放/渐隐上飘/上限20个)
+
+  EncyclopediaModal (298行):
+    战斗中图鉴弹窗(当前技艺+乐器/叠层数/tier标签)
+
+  TutorialModal (118行): ⚠️已弃用
+    新手教程弹窗(首次玩家/3段规则+强调)
+    已被 TutorialEventScreen 替代, 代码中无调用方, 可安全删除
+
+  RhythmTrackV2 (775行): ⚠️已弃用
+    无限滚动律动条(BGM驱动/判定线20%/拍点右→左滚动)
+    拍点形状: 圆形(节奏拍)/菱形(抉择拍)
+    颜色: pending(灰/金) / hit(绿) / perfect(金) / miss(红)
+    视觉特效: 爆发粒子/光环(三层)/几何粒子(GD风格)/裂纹/接近高亮/波形背景
+    COMBO系统: comboDisplayTimer_计时控制, 里程碑触发(前20每5/20后每次), 淡出显示
+    回调: onHit(beatIndex, isPerfect), onMiss(beatIndex)
+
+  RhythmTrackV3 (941行) ★已转正为默认律动条:
+    双向音波对撞律动条(判定线居中50%/左右对称)
+    **全场景叠加模式**: 作为 stageContainer 内的
+      absolute overlay 层(zIndex=2)覆盖整个战斗场景区域
+      z-index层序: 背景(z0-1) → 音波叠加(z2) → 阴影(z5) → 立绘(z10) → 信息面板(z15) → 浮动文字(z25) → 粒子(z30)
+      pointerEvents="none" 不阻挡交互
+    玩家侧(紫 160,120,255): 音波线从左→中心, 越近越高(8→100px)
+    敌人侧(冰蓝 80,180,220): 音波线从右→中心, 镜像对称
+      ⚠️ 颜色设计: 玩家紫=乐器体系, 敌人冰蓝=未来新机制(非同一概念)
+    抉择拍: 黄色(255,200,80)
+      玩家侧: 所有 isChoice 拍都黄(含钢琴第2拍)
+      敌人侧: 只有末拍(第4拍)黄(敌人没有钢琴)
+    音波线: 8px宽 + 2px白色半透明描边, BASE_ALPHA=185
+    穿越判定线后消散(透明度+高度衰减)
+    判定线: 50%高度居中(非全高), CURSOR_W=8px, 中心圆半径=8
+    五线谱流动引导线: 5条复合正弦波浪线交织(替代扁平引导线)
+      双频叠加(amp1*sin(f1)+amp2*sin(f2))使波形有机不单调
+      线间距覆盖±55px, 线宽2.0~3.0(中心最粗)
+      BPM同步流动(pulsePhase_*0.3), 前奏阶段也跟BGM摆动
+      击中时短暂增亮(staffFlashBoost)
+      淡紫基色(180,160,220), 中心线alpha=40最醒目
+    COMBO/进度信息显示在底部(不遮挡立绘)
+    接口与V2完全一致, BattleScreenV2直接使用V3(V2保留但不再加载)
+    详细图形参数: docs/RhythmTrackV3图形参数.txt
+
+  BattleTextFX (718行) ★devMode限定:
+    判定线文字爆炸+粒子碎裂系统(纯模块，非Widget)
+    由RhythmTrackV3在Render中调用(section 10)
+    文字从随机方向沿贝塞尔弧线飞入 → 停留 → 碎裂成2-3字符块+几何碎片
+    状态机: enter(0.28s) → hold(0.32s) → shatter(0.60s) → remove
+    API: Spawn(text, x, y, opts) / Update(dt) / Render(nvg) / Clear()
+
+  BattleSideAnnounce (179行) ★全模式启用(v1.6.3脱离devMode):
+    双侧报幕控件(UI.Widget), 无面板背景, 纯浮动文字上推
+    side="left"(玩家结果) / "right"(敌方结果)
+    "|"分隔切分 + 关键词自动着色, MSG_LIFE=5.0s
+    挂载位置: stageContainer children数组, zIndex=27
+    widget名: announceL / announceR (原devAnnounceL/R)
+    ⚠️ 必须在BuildUITree的children数组中声明，动态AddChild不触发NanoVG Render
+
+  BattleStatusBar (150行) ★全模式启用(v1.6.3脱离devMode):
+    中间状态栏(UI.Widget), 单行实时覆盖, 带NanoVG小边框
+    淡紫描边(160,140,200), 4px圆角, 自适应框宽
+    挂载位置: stageContainer children数组, zIndex=27, top=6%, 水平居中
+    widget名: statusBar (原devStatusBar)
+    开局叙事文字也路由到此控件(用户反馈开局阶段中间屏幕可放信息)
+    ⚠️ 必须在BuildUITree的children数组中声明，动态AddChild不触发NanoVG Render
+
+  DevTestModal (549行):
+    Dev测试入口弹窗(TitleScreen的快速战斗按钮触发)
+    快速战斗入口(选择敌人类型直接进入战斗)
+    "新UI测试"按钮→打开UITextureTestModal
+
+  UITextureTestModal (943行):
+    面板预设画廊+调参弹窗(B2→B3), 从DevTestModal进入
+    双Tab架构: [画廊] + [调参]
+    Tab1 画廊: PANEL_GALLERY映射表(13个DM预设→游戏面板用途)
+      GalleryCard NanoVG控件(棋盘格+DM.Render实时渲染+用途/备注标签)
+      ComparePreview NanoVG控件(旧纯色 vs 新预设并排对比)
+    Tab2 调参: PanelPreview控件(棋盘格背景+实时预览)
+      8个纹理选择, 3种渲染模式(九宫格/平铺/拉伸)
+      完整参数调节: 尺寸/圆角/透明度/九宫格边距/阴影/叠色HSB/边框
+    依赖: DrawingMachine v2.4的纹理面板API + DM.PRESETS(17预设, 含4个TP纹理预设)
+
+  SpeechBubble (251行):
+    教学战斗中NPC语音气泡(NanoVG圆角框+三角尖+打字机动画+自动消失)
+
+  DialogueModal (372行):
+    视觉小说风格全屏对话框(立绘+半透明背景+打字机文本+点击继续)
+
+  BattleLogWidget (285行):
+    战斗日志推送控件(回合结算信息流/自动滚动/渐隐)
+
+  DMPanel (275行) ★v1.4 — DrawingMachine↔UI.Panel 纹理桥接组件:
+    UI.Panel 子类, Render()中调用 DrawingMachine 替代 RenderFullBackground
+    三种互斥渲染模式:
+      preset → DM.RenderAuto() (如 "TextBox亮"/"毛毯-紫"/"卡面框")
+      catalogKey → DM.RenderCatalogPanel() (如 "panel_beige"/"panel_brown")
+      dmParams → DM.RenderAuto() with custom params table
+    透传所有 UI.Panel 标准 props(children/padding/margin/flex等)
+    自动将 backgroundColor 设为透明(DM接管全部背景绘制)
+    cornerRadius 支持覆盖预设值(浅拷贝避免mutate共享表)
+    dmAlpha 控制纹理透明度(0-255), dmOpts 传递额外渲染选项
+    v1.5新增: imgTint图片染色 — dmOpts中的imgTintEnable/Hue/Sat/Bright/Alpha
+      Render()中检测imgTintEnable, 调用DM.HueTone()将HSB转RGB→opts.tintColor
+      仅对TEXTURE_CATALOG中tintable=true的条目生效
+    v1.4新增: configKey_→UMC版本号驱动自动刷新(cfgVersion_比对)
+      Render()开头调用_checkConfigVersion(), UMC版本变化时自动ApplyConfig()
+      支持userScheme字段(通过UserSchemeManager解析为dmParams)
+    ⚠️ 集成模式(Approach B): 作为 position="absolute" 子元素嵌入现有 UI.Panel
+       父面板需: backgroundColor={0,0,0,0}, overflow="hidden"
+       DMPanel需: pointerEvents="none" 防止拦截点击
+
+    已集成屏幕(5个):
+      ShopScreen: 商品卡(TextBox亮/暗) + topBar(panel_brown)
+      RewardScreen: rootBg(毛毯-紫) + 技艺卡(卡面框) + 乐器面板(TextBox亮)
+      RestScreen: btnRest(panel_beige) + btnPractice(panel_blue)
+      MapScreen: legendPanel(panel_beige) + topBar(panel_brown)
+      TitleScreen: messageArea(TextBox亮)
+
+  NavigationOverlay (255行):
+    地图导航图例弹窗(各节点类型icon+名称+说明)
+
+  CareerModal (312行):
+    生涯统计弹窗(胜率/最佳层数/历史战绩记录)
+
+  PerfMonitor (378行):
+    性能监控HUD(FPS/内存/绘制调用/NanoVG统计, GM专用)
+
+  ── v3.4 十二律UI层新增控件 ──
+
+  SkillCardWidget (~750行):
+    统一技艺卡牌组件, 支持4种场景模式(shop/reward/codex/tooltip)
+    竖向卡牌布局: 图标框+名称+tier标签+关键词彩色渲染+描述文本
+    关键词: 基调(金)/叠奏(蓝)/钉选(橙)/调音(紫)/永恒(青) 自动着色
+    Shop模式: 价格标签+购买按钮+调音标记
+    Reward模式: 选择高亮+入场动画
+    Codex模式: 解锁/未解锁状态
+    hover悬浮: 有交互回调时自动上浮+放大(见下方详述)
+
+  KeywordTooltip (247行):
+    关键词二级释义浮窗(NanoVG全局组件)
+    点击卡牌/tooltip中的关键词标签弹出, 显示关键词机制说明
+    5种关键词各有独立释义文本, 锚点定位+淡入动画
+
+  TuningModal (554行):
+    调音弹窗(UI.Modal包装)
+    显示当前已拥有技艺列表, 支持选择移除
+    阶梯定价: 首次免费/第2次50金/第3次100金...
+    基调技艺移除时触发反转(变为非基调)
+
+  TwelveToneDiskWidget (582行):
+    十二律盘入场动画(NanoVG全局组件)
+    双层旋转: 外圈ring + 内核core 反向旋转, 星盘视觉效果
+    5阶段时间轴: 盘现(0.3s)→飞入嵌合(0.8s)→张力展示(0.5s)→甩出分发(0.8s)→盘消(0.3s)
+    图标排序: 基调优先(玩家/敌方交替), 普通技艺随后
+    图标状态机: waiting→flying→orbiting→flinging→done
+    视觉: 径向辉光+图标嵌入闪烁粒子+缩放弹跳
+    API: Show(playerSkills, enemySkills, {onComplete}) / Hide() / IsActive()
+    集成: BattleScreenV2倒计时结束后, 非教程战斗播放, 教程跳过
+
+================================================================================
+                  八、已验证的接口与模式
+================================================================================
+
+  ✅ UI.Init({ fonts, designSize=1080 })
+  ✅ UI.Panel, UI.Label, UI.Button, UI.Slider, UI.ScrollView
+  ✅ UI.Modal { title, size, closeOnOverlay, children, onClose }
+  ⚠️ UI.Modal.Confirm() — 有PushOverlay缺陷, 不推荐! 改用标准 Modal+Open()
+  ✅ UI.Widget:Extend("Name") + Init/Render/OnUpdate
+  ✅ UI.RegisterGlobalComponent() (SkillTooltipWidget/KeywordTooltip/TwelveToneDiskWidget)
+  ✅ self:GetAbsoluteLayout() → {x, y, w, h}
+  ✅ widget:FindById("id") 查找子控件
+  ✅ widget:SetStyle({...}) 动态修改样式
+  ✅ widget:SetText("...") 修改文字
+  ✅ widget:SetDisabled(bool)
+  ✅ widget:AddChild(child) / widget:RemoveChild(child)
+  ✅ backgroundImage + backgroundFit = "contain"
+  ✅ hasIcon 图标显示模式 (7处统一模式):
+     local hasIcon = item.icon and #item.icon > 0
+     backgroundImage = hasIcon and item.icon or nil  -- 有icon显示图片
+     children = not hasIcon and { fallbackLabel } or nil  -- 无icon显示文字/emoji
+     已覆盖: CodexScreen(56x56), EncyclopediaModal(28x28), BattleUIBuilder(可配),
+             RewardScreen(64x64+48x48), ShopScreen(40x40), RestScreen(36x36), EventScreen(48x48)
+  ✅ backgroundGradient = { type="linear", direction, from, to }
+  ✅ transition = "prop duration easing, ..."
+  ✅ position="absolute", top/left/right/bottom, zIndex
+  ✅ opacity (0~1.0) 控制元素可见性 (可配合transition平滑过渡)
+  ⚠️ backgroundImage 的 opacity 不继承父级! 必须在元素自身设置 opacity=0
+  ⚠️ display = "none" 通过 SetStyle() 设置无效! 元素仍然可见!
+     → 必须用 opacity=0 替代, 配合 position="absolute" 叠放避免占位
+  ✅ Button 实例方法覆盖 (OnPointerDown/OnPointerUp)
+     Button:OnPointerDown 不调用基类 Widget:OnPointerDown, props.onPointerDown 是死代码!
+     需要 touchstart 即时响应时, 创建后覆盖实例方法:
+       local _orig = btn.OnPointerDown
+       btn.OnPointerDown = function(self, event)
+           if _orig then _orig(self, event) end  -- 保留 pressed 状态
+           if event and event:IsPrimaryAction() and not self.props.disabled then
+               -- 你的 touchstart 回调
+           end
+       end
+     同理覆盖 OnPointerUp 处理 touchend
+  ✅ ScrollView 滚动容器 (支持 scrollY/scrollDirection)
+  ✅ Effects.PlaySound / Effects.PlaySoundLooped
+  ✅ audio:PauseSoundType / audio:ResumeSoundType
+  ✅ input:GetKeyPress(KEY_SPACE) 键盘输入
+  ✅ clientScore API (Get/Set, 字符串序列化JSON)
+  ✅ SeedManager 多流RNG (确定性重放)
+  ✅ ScreenManager 转场动画 (淡入淡出)
+
+
+================================================================================
+  子文档版本: v1.0.0 | 拆分自主文档 v1.9.7 | 拆分日期: 2026-02-25
+================================================================================

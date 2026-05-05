@@ -1,0 +1,445 @@
+================================================================================
+              节拍前夜 (Beat Eve) - 项目资源清单
+================================================================================
+
+更新日期: 2026-03-28
+版本: v3.0
+用途: 索引项目中所有非代码资源文件(图片/音频/配置)
+
+⚠️ AI 自动维护规则:
+   - 新增/删除/替换资源文件后,更新本文档
+   - 禁止AI直接读取图片文件(CRASH-1: 内存爆炸)
+   - 用 ls/find 查看文件信息,用文字描述图片内容
+
+================================================================================
+                   一、音频资源
+================================================================================
+
+  总计: 13 BGM + 5 旧SFX(Sounds/) + 35 SFX(audio/) + 36 SFX(audio/sfx/) + 43 语音(audio/voice/)
+
+  ─── BGM - 旧路径 (3个, Music/) ──────────────────────────────
+
+  assets/Music/
+  ├── battle_bgm.ogg           # V1战斗BGM (已被V2池替代,V1兼容保留)
+  ├── map_bgm.ogg              # 地图BGM
+  └── title_bgm.ogg            # 标题BGM (已被audio/标题.ogg替代)
+
+  AudioManager.BGM 常量引用:
+    BATTLE = "Music/battle_bgm.ogg"    (V1兼容)
+    TITLE  = "Music/title_bgm.ogg"
+    MAP    = "Music/map_bgm.ogg"
+    BOOM   = "audio/BOOM - Evil Neuro.ogg"
+    LIFE   = "audio/LIFE - Neuro-sama.ogg"
+
+  ─── BGM - 战斗BGM池 (10个, audio/) ──────────────────────────
+
+  assets/audio/
+  ├── BOOM - Evil Neuro.ogg    # Neuro曲(BPM109) → BGM.BOOM
+  ├── LIFE - Neuro-sama.ogg   # Neuro曲(BPM未定) → BGM.LIFE
+  ├── 小怪1.ogg               # 普通战斗1(BPM100) → NORMAL_1
+  ├── 小怪备用.ogg             # 普通战斗2(BPM102) → NORMAL_2 [替代原小怪2]
+  ├── 一层小怪3.ogg           # 普通战斗3(BPM109) → NORMAL_3
+  ├── 一层精英1.ogg           # 精英战斗1(BPM100) → ELITE_1
+  ├── Elite Battle 2.ogg      # 精英战斗2(BPM144.8) → ELITE_2 [原一层精英2.ogg]
+  ├── Elite Battle 2 (1).ogg  # 精英战斗2备选
+  ├── 一层boss.ogg            # Boss战斗(BPM145) → BOSS_1
+  └── 标题.ogg                # 标题BGM(备选)
+
+  battleBGMPools_ 池配置 (AudioManager.lua):
+    normal: 小怪1 + 小怪备用 + 一层小怪3 (3首随机,相邻不重复)
+    elite:  一层精英1 + 一层精英2 (2首随机,相邻不重复)
+    boss:   一层boss (固定)
+
+  已删除:
+    - 小怪2.ogg (已替换为 小怪备用.ogg, 2026-02-23)
+
+  ─── SFX 旧路径 (5个, Sounds/) ────────────────────────────────
+
+  assets/Sounds/
+  ├── defeat.ogg               # 淘汰音效 → SFX.DEFEAT
+  ├── hit_drum.ogg             # 节拍鼓声 → SFX.HIT_DRUM
+  ├── miss.ogg                 # 跟拍失败 → SFX.MISS
+  ├── node_unlock.ogg          # 地图节点解锁 → SFX.NODE_UNLOCK
+  └── ui_click.ogg             # UI点击 → SFX.UI_CLICK
+
+  注: Sounds/ 是早期路径, AudioManager仍引用全部5个
+  已删除: victory.ogg (已迁移至 audio/sfx/victory.ogg)
+
+  ─── SFX 新路径 (36个, audio/sfx/) ─────────────────────────────
+
+  assets/audio/sfx/
+  ├── attack_big.ogg           # 鸣攻击 → SFX.ATTACK_BIG
+  ├── attack_small.ogg         # 奏攻击 → SFX.ATTACK_SMALL
+  ├── attack_small_v2.ogg      # [备份] 奏攻击v2版本
+  ├── beat_hit_light.ogg       # 轻跟拍命中 (新增)
+  ├── beat_perfect_light.ogg   # 轻PERFECT命中 (新增)
+  ├── button_hover.ogg         # 按钮悬停 → SFX.UI_HOVER
+  ├── charge_break.ogg         # 蓄力打断 → SFX.CHARGE_BREAK
+  ├── charge_up.ogg            # 蓄力 → SFX.CHARGE_UP
+  ├── combo_complete.ogg       # 连击完成 → SFX.COMBO_COMPLETE
+  ├── countdown_go.ogg         # 倒计时Go → SFX.COUNTDOWN_GO
+  ├── countdown_ready.ogg      # 倒计时Ready → SFX.COUNTDOWN_READY
+  ├── countdown_steady.ogg     # 倒计时Steady → SFX.COUNTDOWN_STEADY
+  ├── counter_hit.ogg          # 反击命中 → SFX.COUNTER_HIT
+  ├── counter_reflect.ogg      # 对位反弹 → SFX.COUNTER_REFLECT (C7)
+  ├── damage_taken.ogg         # 受到伤害 → SFX.DAMAGE_TAKEN
+  ├── defeat.ogg               # [重复] 淘汰(与Sounds/defeat.ogg重复)
+  ├── defend_block.ogg         # 防御格挡 → SFX.DEFEND_BLOCK
+  ├── enemy_intent.ogg         # 敌方意图 → SFX.ENEMY_INTENT
+  ├── execution_hurt.ogg       # 处决受伤 (新增)
+  ├── heal_sound.ogg           # 治疗 → SFX.HEAL
+  ├── hit_drum_v2.ogg          # [备份] 节拍鼓v2版本
+  ├── instrument_equip.ogg     # 乐器装备 → SFX.INSTRUMENT_EQUIP (C7)
+  ├── legendary_shine.ogg      # 典藏乐器光效 → SFX.LEGENDARY_SHINE (C7)
+  ├── metronome_click.ogg      # 节拍器滴答 (新增)
+  ├── metronome_woodblock.ogg  # 节拍器木鱼 (新增)
+  ├── node_unlock.ogg          # [重复] 节点解锁(与Sounds/node_unlock.ogg重复)
+  ├── perfect_hit.ogg          # PERFECT命中 → SFX.PERFECT_HIT
+  ├── perfect_judge.ogg        # PERFECT判定 → SFX.PERFECT_JUDGE (C7)
+  ├── phase_transition.ogg     # 阶段过渡 → SFX.PHASE_TRANSITION
+  ├── piano_choice_confirm.ogg # 钢琴选择确认 → SFX.PIANO_CHOICE
+  ├── round_start.ogg          # 回合开始 → SFX.ROUND_START [废弃]
+  ├── scene_confirm.ogg        # 场景确认 → SFX.SCENE_CONFIRM
+  ├── screen_whoosh.ogg        # 画面切换 → SFX.SCREEN_WHOOSH
+  ├── skill_acquire.ogg        # 技艺获得 → SFX.SKILL_ACQUIRE (C7)
+  ├── skill_trigger.ogg        # 技艺触发 → SFX.SKILL_TRIGGER (C7)
+  └── victory.ogg              # 胜利音效(新) → SFX.VICTORY
+
+  标注说明:
+    [备份] = v2版本备份, AudioManager未引用
+    [重复] = 与Sounds/下同名文件重复, AudioManager引用的是Sounds/下的版本
+    (C7)  = Phase 15新增的触发音效
+  注: hit_drum/miss/ui_click 仅存在于 audio/ root 和 Sounds/, 不在 sfx/ 子目录
+
+  ─── 孤立.meta文件 (无对应音频) ────────────────────────────────
+
+  assets/audio/
+  ├── music_1771004691979.ogg.meta   # 旧BGM的meta残留
+  ├── music_1771063945410.ogg.meta   # 旧BGM的meta残留
+  ├── music_1771064067821.ogg.meta   # 旧BGM的meta残留
+  ├── music_1771064203602.ogg.meta   # 旧BGM的meta残留
+  └── neuro_life.ogg.meta            # neuro_life BGM meta残留(文件已损坏/删除)
+
+  注: 这些.meta文件对应的.ogg已被删除(BGM重新生成到Music/目录)
+
+  ─── 语音 (43个, audio/voice/) ──────────────────────────────────
+
+  assets/audio/voice/
+  ── 正式语音 (32个, teacher_v01~v32) ──
+  ├── teacher_v01_intro.ogg          # 开场白
+  ├── teacher_v02_ask.ogg            # 提问
+  ├── teacher_v03_accept.ogg         # 接受
+  ├── teacher_v04_refuse.ogg         # 拒绝
+  ├── teacher_v05_return.ogg         # 回归
+  ├── teacher_v06_return_accept.ogg  # 回归-接受
+  ├── teacher_v07_return_refuse.ogg  # 回归-拒绝
+  ├── teacher_v08_rhythm.ogg         # 节拍教学
+  ├── teacher_v09_skill_beat.ogg     # 技艺跟拍
+  ├── teacher_v10_ready.ogg          # 准备
+  ├── teacher_v11_battle_rhythm.ogg  # 战斗节拍
+  ├── teacher_v12_miss_tolerance.ogg # 失误容忍
+  ├── teacher_v13_charge.ogg         # 蓄力教学
+  ├── teacher_v14_attack.ogg         # 攻击教学
+  ├── teacher_v15_ming.ogg           # 鸣教学
+  ├── teacher_v16_kill.ogg           # 击杀
+  ├── teacher_v17_encourage.ogg      # 鼓励
+  ├── teacher_v18_skip.ogg           # 跳过
+  ├── teacher_v19_wrong_choice.ogg   # 错误选择
+  ├── teacher_v20_attack_explain.ogg # 攻击说明
+  ├── teacher_v21_force_ming.ogg     # 强制鸣
+  ├── teacher_v22_bgm_end.ogg        # BGM结束
+  ├── teacher_v23_reward1.ogg        # 奖励1
+  ├── teacher_v24_reward2.ogg        # 奖励2
+  ├── teacher_v25_reward3.ogg        # 奖励3
+  ├── teacher_v26_map1.ogg           # 地图1
+  ├── teacher_v27_map2.ogg           # 地图2
+  ├── teacher_v28_map3.ogg           # 地图3
+  ├── teacher_v29_skill1.ogg         # 技艺1
+  ├── teacher_v30_skill2.ogg         # 技艺2
+  ├── teacher_v31_skill3.ogg         # 技艺3
+  └── teacher_v32_skill4.ogg         # 技艺4
+
+  ── 早期/合并版本 (11个, 历史保留) ──
+  ├── teacher_all_lines_merged_1_音乐老师.ogg
+  ├── teacher_all_lines_merged_v2_1_音乐老师.ogg
+  ├── teacher_all_v3_merged_1_音乐老师.ogg
+  ├── teacher_all_v4_merged_1_音乐老师.ogg
+  ├── teacher_all_v5_merged_1_音乐老师.ogg
+  ├── teacher_batch1_v2_1_音乐老师.ogg
+  ├── teacher_batch1_v2_2_音乐老师.ogg
+  ├── teacher_batch1_v2_3_音乐老师.ogg
+  ├── teacher_batch1_v2_4_音乐老师.ogg
+  ├── teacher_batch1_v2_5_音乐老师.ogg
+  └── teacher_batch1_v2_6_音乐老师.ogg
+
+  用途: TutorialEventScreen 新手教学语音
+  角色: 音乐老师 (ElevenLabs AI生成)
+
+  ─── 节拍图 (BeatMaps/, V2战斗系统) ───────────────────────────
+
+  assets/BeatMaps/ (10个JSON)
+  ├── BOOM.json          # BOOM曲 (BPM109, 372拍, 93小节)
+  ├── LIFE.json          # LIFE曲 (Neuro-sama)
+  ├── battle_8bit.json   # 8bit战斗曲 (备用/测试)
+  ├── normal1.json       # 小怪1 (BPM100, offset=0.55)
+  ├── normal2.json       # 小怪备用 (BPM102, offset=0.55, intro_end=9.96)
+  ├── normal3.json       # 一层小怪3 (BPM109, offset=0.55)
+  ├── elite1.json        # 一层精英1 (BPM100, offset=0.55)
+  ├── elite2.json        # 一层精英2 (BPM144.8, offset=0.55)
+  ├── boss1.json         # 一层boss (BPM145, offset=0.55)
+  └── tutorial.json      # 新手教学 (教程专用)
+
+  JSON结构: { bpm, offset, intro_end, beats[], beat_positions[], downbeats[], segments[] }
+  用途: RhythmEngineV2.LoadBeatMap() 加载
+  引用: AudioManager.battleBGMPools_ 中每个BGM绑定对应的beatMap
+  生成工具: scripts/tools/BeatMapGenerator.lua
+
+  offset说明: 第一拍时间位置(含+0.55s播放延迟补偿)
+  intro_end说明: 战斗准备阶段结束时间(前奏/倒计时时长)
+
+  注: 节拍图为V2战斗系统专用, V1不使用
+
+================================================================================
+                   二、图片资源
+================================================================================
+
+  ─── Textures/ (2个实际文件 + 10个.meta, 游戏运行时引用) ────────
+
+  assets/Textures/
+  ├── map_background.jpg           # 地图背景图 (345KB, .png→.jpg迁移)
+  ├── map_background.jpg.meta
+  ├── map_background.png.meta      # 旧.png的meta残留
+  ├── title_background.jpg         # 标题背景图 (243KB, .png→.jpg迁移)
+  ├── title_background.jpg.meta
+  ├── title_background.png.meta    # 旧.png的meta残留
+  ├── title_logo.png.meta          # 旧logo meta残留(实际文件已上CDN)
+  ├── hero_portrait.png.meta       # 以下均为旧立绘meta残留
+  ├── enemy_boss_f.png.meta        # (实际文件由CDN提供,本地仅.meta)
+  ├── enemy_boss_m.png.meta
+  ├── enemy_elite_f.png.meta
+  ├── enemy_elite_m.png.meta
+  ├── enemy_singer_f.png.meta
+  └── enemy_singer_m.png.meta
+
+  说明: 原10个.png立绘/背景已迁移——
+    - map_background/title_background: 转为.jpg格式保留本地
+    - 角色立绘(hero/enemy_*): 本地仅剩.meta,实际图片由CDN提供
+    - title_logo: 同上,本地仅.meta
+  代码引用路径: "Textures/xxx.png" 或 "Textures/xxx.jpg" (CDN自动匹配)
+
+  ─── image/ (76个PNG + 48个JPG, 开发素材/运行时引用) ──────────
+
+  assets/image/
+
+  ── 场景背景 (12个JPG) ──
+  ├── canye.jpg                # 残夜/乐谱残页背景
+  ├── map.jpg                  # 地图节点图
+  ├── map_background.jpg       # 地图背景 (从Textures迁移)
+  ├── shop.jpg                 # 商店场景背景
+  ├── oldshop.jpg              # 旧乐器店背景
+  ├── studio.jpg               # 录音房场景背景
+  ├── senior.jpg               # 学长情报背景
+  ├── tiantai.jpg              # 天台场景背景
+  ├── new one.jpg              # 社团招新背景
+  ├── 售货机.jpg               # 售货机事件背景
+  ├── 对抗.jpg                 # 琴房冲突背景
+  └── 转学生事件.jpg           # 转学生事件背景
+
+  ── 角色立绘 (7个PNG) ──
+  ├── hero_portrait.png        # 主角立绘
+  ├── enemy_boss_f.png         # Boss女性立绘
+  ├── enemy_boss_m.png         # Boss男性立绘
+  ├── enemy_elite_f.png        # 精英女性立绘
+  ├── enemy_elite_m.png        # 精英男性立绘
+  ├── enemy_singer_f.png       # 歌手女性立绘
+  └── enemy_singer_m.png       # 歌手男性立绘
+
+  ── NPC立绘 (3个PNG) ──
+  ├── 老板.png                 # 商人NPC立绘 (替代旧laoban.png)
+  ├── 白川泠事件立绘.png       # 白川泠事件立绘
+  └── 转学生.png               # 转学生NPC立绘(女)
+
+  ── 敌人头像 (8个JPG, 新增) ──
+  ├── 校园歌手.jpg             # 普通敌人-歌手
+  ├── 社团新人.jpg             # 普通敌人-新人
+  ├── 社团乐手.jpg             # 普通敌人-乐手
+  ├── 音乐爱好者.jpg           # 普通敌人-爱好者
+  ├── 校赛精英.jpg             # 精英敌人
+  ├── 校赛boss.jpg             # Boss敌人
+  ├── 神秘转学生.jpg           # 特殊敌人
+  └── 音乐老师新手战斗.jpg     # 教程敌人(音乐老师)
+
+  ── 音乐老师立绘 (2个PNG) ──
+  ├── yyls.png                 # 音乐老师立绘(原图)
+  └── yyls_portrait_compressed.png # 音乐老师立绘(压缩版)
+
+  ── 四艺图标 (8个PNG, 含禁用态) ──
+  ├── jing.png                 # 静(防御)技能图标
+  ├── ming.png                 # 鸣(重击)技能图标
+  ├── yin.png                  # 音(蓄力)技能图标
+  ├── zou.png                  # 奏(攻击)技能图标
+  ├── nojing.png               # 静(禁用态)
+  ├── noming.png               # 鸣(禁用态)
+  ├── noyin.png                # 音(禁用态)
+  └── nozou.png                # 奏(禁用态)
+
+  ── 技艺卡面/图标 (32+3个PNG) ──
+  ├── 技艺入门卡面.png         # 入门级技艺卡背
+  ├── 技艺进阶卡面.png         # 进阶级技艺卡背
+  ├── 技艺专精卡面.png         # 专精级技艺卡背
+  ├── 技艺.png                 # 技艺通用图标
+  └── (32个技艺图标PNG) ──
+      强音/重音/拍感/柔板/安可/回响→余韵/弱音→休止/蓄势/加速拍/坚定/强健/翻盘/
+      前奏/切分/渐强/泛音/变奏/增幅/终章/战意/破音/余韵/共鸣/即兴/轮指/对位/绝响/
+      幽灵风格/和弦→选卡背景 等
+
+  ── 倒计时艺术字 (3个PNG) ──
+  ├── ready.png                # "Ready"
+  ├── steady.png               # "Steady"
+  └── go.png                   # "Go"
+
+  ── 跟拍按钮 (9个PNG, 左手/右手/电脑 × 3态) ──
+  ├── 跟拍常态左手.png         # 左手(移动端)常态
+  ├── 跟拍成功左手.png         # 左手成功
+  ├── 跟拍失败左手.png         # 左手失败
+  ├── 跟拍常态右手.png         # 右手(移动端)常态
+  ├── 跟拍成功右手.png         # 右手成功
+  ├── 跟拍失败右手.png         # 右手失败
+  ├── 跟拍常态电脑.png         # 电脑常态
+  ├── 跟拍成功电脑.png         # 电脑成功
+  └── 跟拍失败电脑.png         # 电脑失败
+  注: 原"手机"已重命名为"左手"+"右手"
+
+  ── UI框架/装饰 (5个PNG) ──
+  ├── btn_lace_frame.png       # 蕾丝边框按钮
+  ├── btn_rect_frame.png       # 矩形边框按钮
+  ├── icon_close_lg.png        # 大号关闭图标
+  ├── 乐器.png                 # 乐器通用图标
+  └── 乐录背景.png             # 乐录(百科)背景
+
+  ── 战斗UI (4个PNG) ──
+  ├── starting.png             # 开场 "Starting"
+  ├── 开始比赛.png             # 开始比赛按钮
+  ├── 继续比赛.png             # 继续比赛按钮
+  └── 弃赛.png                 # 弃赛按钮
+
+  ── 场景/设置 (2个PNG + 1个JPG) ──
+  ├── title_background.png     # 标题背景(PNG版)
+  ├── 设置背景.png             # 设置界面背景
+  └── starting_compressed.jpg  # 开场背景(压缩版)
+
+  ── 乐器图标素材 (26个JPG) ──
+  ├── 电吉他.jpg               # I01 electric_guitar
+  ├── 练习鼓垫.jpg             # I02 practice_pad
+  ├── 木吉他.jpg               # I03 acoustic_guitar
+  ├── 三角铁.jpg               # I04 triangle
+  ├── 铃鼓.jpg                 # I05 tambourine
+  ├── 长笛.jpg                 # I06 recorder(竖笛)
+  ├── 电贝斯.jpg               # I07 tuned_bass
+  ├── 拨片.jpg                 # I08 guitar_pick
+  ├── 口琴.jpg                 # I09 harmonica
+  ├── 节拍器.jpg               # I10 metronome
+  ├── 效果器踏板.jpg           # I11 effects_pedal
+  ├── 合成器键盘.jpg           # I12 synth_keyboard
+  ├── 军鼓.jpg                 # I13 snare_drum
+  ├── 大提琴.jpg               # I14 cello
+  ├── 电子鼓机.jpg             # I15 electronic_drums
+  ├── 进阶电吉他.jpg           # I16 custom_guitar(定制电吉他)
+  ├── 定制架子鼓.jpg           # I17 custom_drums
+  ├── 定制话筒.jpg             # I18 custom_mic
+  ├── 手风琴.jpg               # I19 accordion [原"小提琴.jpg"误名]
+  ├── 圆号.jpg                 # I20 french_horn
+  ├── 管风琴.jpg               # I21 pipe_organ
+  ├── 断音器.jpg               # I22 mute_device
+  ├── 传奇飞V.jpg              # I23 legendary_flying_v
+  ├── 双颈吉他.jpg             # I24 double_neck
+  ├── 指挥棒.jpg               # I25 baton
+  └── 钢琴.jpg                 # I26 piano
+
+  ── 十二律系统素材(v3.3.0新增) ──
+  ├── tuning_button_icon_v2_*.png       # 调音按钮图标（已确认）
+  ├── keyword_tag_keynote_*.png         # 关键词胶囊边框（已确认）
+  │
+  │  ── 融合圆盘·完整盘(3色，待实测选型) ──
+  ├── disk_fusion_silver_full_*.png     # 完整盘-银色
+  ├── disk_fusion_blue_full_*.png       # 完整盘-蓝紫色
+  ├── disk_fusion_gold_full_*.png       # 完整盘-金色
+  │
+  │  ── 融合圆盘·分层盘(外环+中心件，待实测选型) ──
+  ├── disk_fusion_ring_silver_*.png     # 外环-银色
+  ├── disk_fusion_ring_blue_*.png       # 外环-蓝紫色
+  ├── disk_fusion_core_silver_*.png     # 中心件-银色(256x256)
+  └── disk_fusion_core_blue_*.png       # 中心件-蓝紫色(256x256)
+
+  ── 其他 ──
+  └── logo.png                 # Logo原图
+
+  注: image/ 既包含开发参考素材, 也包含运行时直接引用的资源
+      场景背景已全部从.png迁移为.jpg以减小体积
+      SVG文件已全部移除 (music-svgrepo-com.svg 不再存在)
+
+================================================================================
+                   三、发布素材
+================================================================================
+
+  game_material/                   # ⚠️ 本地目录不存在 (素材已上传TapTap,本地未保留)
+  注: 发布素材(图标/截图/宣传图)通过 generate_game_material 工具生成后
+      直接上传至 TapTap CDN, 本地 game_material/ 目录已被清理。
+      上传记录保存在 .project/project.json 的 assets 字段中。
+
+================================================================================
+                   四、资源使用统计
+================================================================================
+
+  【音频统计】
+    BGM: 13个 (3个旧Music/ + 10个新audio/)
+      战斗BGM池: normal×3 + elite×2 + boss×1 = 6个 (AudioManager.battleBGMPools_)
+      独立BGM: BOOM + LIFE + 标题 + Elite Battle 2 (1) = 4个
+    SFX旧路径: 5个 .ogg (Sounds/)
+    SFX新路径: 36个 .ogg (audio/sfx/)
+    SFX根目录: 35个 .ogg (audio/ root, 含重复+备份)
+    语音: 43个 .ogg (audio/voice/, 音乐老师教学语音)
+    节拍图: 10个 JSON (BeatMaps/)
+    孤立meta: 5个 (4个旧BGM + 1个neuro_life)
+
+  【图片统计】
+    Textures/: 2个实际文件(.jpg) + 10个.meta残留
+    image/: 124个实际文件 (76 PNG + 48 JPG) + 大量.meta残留
+    发布素材: game_material/ 本地不存在 (已上传TapTap CDN)
+
+  【格式迁移记录】
+    .png → .jpg: 场景背景12张
+    .png → CDN:  角色立绘7张+title_logo (Textures/仅剩.meta)
+    重命名: laoban.png → 老板.png, 小提琴.jpg → 手风琴.jpg
+    新命名方案: 跟拍手机 → 跟拍左手/跟拍右手 (移动端双按钮)
+
+================================================================================
+                   五、文档资源
+================================================================================
+
+  docs/UI素材需求清单.txt          # UI 素材需求清单 v1.0 (2026-03-03)
+                                   # 基于全代码扫描生成，列出 79 项 UI 素材需求
+                                   # 分6大类: 背景/面板/按钮/边框/图标/装饰
+                                   # 已有 18 项，需制作 61 项
+
+================================================================================
+  文档版本: v3.0 | 更新日期: 2026-03-28
+  变更记录:
+    v3.0 - 全面审计修正:
+           BGM池 9→10 (一层精英2→Elite Battle 2 + Elite Battle 2 (1))
+           Sounds/ 6→5 (victory.ogg 已迁移)
+           audio/sfx/ 34→36 (新增5文件,移除3个不存在的)
+           新增 audio/voice/ 段 (43个教学语音)
+           BeatMaps/ 8→10 (新增 LIFE.json + tutorial.json)
+           image/ 33→124 (新增技艺图标32张/敌人头像8张/UI/战斗按钮等)
+           跟拍按钮: 手机→左手/右手, 新增右手系列
+           game_material/ 标注本地不存在
+           统计数据全面更新
+    v2.7 - 新增"五、文档资源"章节，登记 UI素材需求清单.txt
+    v2.6 - 删除 Textures/UI/music/ 音乐主题装饰纹理条目 (8个PNG已移除)
+    v2.5 - 新增战斗BGM池(9个audio/BGM), 8个节拍图JSON, 删除小怪2记录
+           BGM常量补全(BOOM/LIFE), 移除"BOOM常量缺失"警告
+           音频统计更新(3→12 BGM)
+================================================================================
+
+

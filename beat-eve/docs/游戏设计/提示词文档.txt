@@ -1,0 +1,165 @@
+1. 主角：白川泠（雾切响子气质 + LoveLive! / BanG Dream 风格）
+中文
+简约二次元少女，清冷安静，浅紫长直发，单边细辫子，深紫色眼睛，冷白皮，干净利落的制服，紫白配色，电吉他手，青春校园乐队，简洁线条，平涂配色，低细节，干净清爽，半身立绘，透明背景，柔和光影，不复杂，不花哨，手机游戏风，简约立绘
+英文
+Simple anime girl, quiet and cool personality, light purple long straight hair, single thin braid, deep purple eyes, pale skin, clean simple uniform, purple and white color scheme, electric guitarist, school band style, clean line art, flat color, low detail, minimalist, upper body, transparent background, soft lighting, not complicated, mobile game style, clean illustration
+
+“透明背景”保留我需要的人物全身和电吉他
+“可以更侧身一点”类似新图的对战效果，然后吉他和全身最好都要露出来，主角是立于舞台之上演奏，但是立正就行，动作我以图片震动的特效展示
+帮我生成图片：要像杀戮尖塔的角色一样露个侧身，因为游戏是左右对抗， 【使用场景】战斗界面左侧，占屏幕宽 20%、高 70% 【数量】1 张 【优先级】P0 核心刚需 【尺寸规范】 画布: 512 x 1024 px (宽:高 = 1:2) 导出: PNG，透明背景（RGBA） 角色主体占画布 80% 以上，居中偏下 【内容要求】 角色: 白川泠（女高中生，主角） 年龄: 16-17 岁，身高约 160cm1. 主角：白川泠（雾切响子气质 + LoveLive! / BanG Dream 风格） 中文 简约二次元少女，清冷安静，浅紫长直发，单边细辫子，深紫色眼睛，冷白皮，干净利落的制服，紫白配色，电吉他手，青春校园乐队，简洁线条，平涂配色，低细节，干净清爽，半身立绘，透明背景，柔和光影，不复杂，不花哨，手机游戏风，简约立绘 英文 Simple anime girl, quiet and cool personality, light purple long straight hair, single thin braid, deep purple eyes, pale skin, clean simple uniform, purple and white color scheme, electric guitarist, school band style, clean line art, flat color, low detail, minimalist, upper body, transparent background, soft lighting, not complicated, mobile game style, clean illustration
+
+A3. 精英敌人立绘 - enemy_elite_m.png / enemy_elite_f.png ──────────────────────────────────────────────────────────────────────────────── 【使用场景】战斗界面右侧（精英关卡） 【数量】2 张（男 + 女各 1 张） 【优先级】P0 核心刚需 【尺寸规范】同 主角、普通 【内容要求】 角色: 校园乐队主唱（精英级对手） 定位: 校内知名乐队成员，实力强劲 服装: 乐队风舞台服 + 明显朋克/摇滚元素 - 皮夹克/改良学院风外套 - 铆钉/链条/徽章等配饰更突出 - 可有电吉他背带/贝斯挂件等暗示 男生: 酷帅型，打耳钉，松散领带 女生: 御姐/酷女孩型，短发或马尾，气场强 表情: 自信带傲气，嘴角微扬 姿势: 面朝左方，气势压人，可叉腰/抱臂/指向观众 配色: 红黑系为主 + 金色点缀，凸显精英气场 【风格约束】同 同 主角、普通 【落地适配】同 同 主角、普通
+商店老板立绘・AI 生成提示词（可直接用） 尺寸：竖版立绘、半身～全身均可，透明背景，日系二次元平涂，线条干净利落，校园乐队轻朋克风格，色调温暖复古。人物：退休乐手老板，男性，约 40–50 岁，气质温和老练、懂行又亲切，有点慵懒的音乐人气质。发型：微卷深色短发，带一点花白，随意有型。穿着：深棕色复古皮夹克，内搭浅色系旧 T 恤，脖子挂着吉他拨片项链，手腕戴木质手串，整体复古音乐人穿搭。表情：温和微笑，眼神沉稳友善，面向左侧（看向主角方向）。细节：手中可抱一把旧吉他，或拿着调音器 / 乐谱，身上带乐器相关小元素，整体暖黄 + 复古色调，符合旧琴行老板人设。构图：人物位于画面右侧，面向左侧，留白自然，方便叠加到商店界面。透明背景
+
+
+
+
+一、音乐老师角色立绘提示词
+角色设定推导
+根据游戏世界观（校园歌唱赛 Roguelike），音乐老师应该是：
+校园音乐部/轻音部的指导老师
+年龄 25-28，知性温柔的"大姐姐"气质
+可能是前届冠军/退役音乐人，现在回来当老师
+在新手教程中引导白川泠
+视觉上需要和白川泠（紫白冷色系）、老板（复古暖色系）都有区分
+建议配色：深+金色系 — 知性沉稳，教师的权威感但不冰冷，与紫色系主角和暖色系老板都有区隔。
+A18-1. 音乐老师事件立绘（NPC 对话场景用）
+尺寸规范： 512 x 1024 px，透明背景（RGBA）
+日系二次元知性大姐姐，25-28 岁女性音乐老师，校园轻音部指导老师，融合玛奇玛经典外貌特征。酒红色中长发梳单侧麻花辫，齐刘海，发尾微卷自然垂落。金色细框眼镜，琥珀色眼眸，温柔又锐利的目光，眼型偏细长清冷。穿着合身的深蓝色衬衫 + 高腰铅笔裙，领口松开一颗扣，袖子卷到手肘，脖子上挂着金色音叉项链，腰间点缀细款金色腰带。手持指挥棒或乐谱本，手指纤细修长。身材丰满，胸部和臀部线条突出。表情温柔微笑，略带促狭的自信感，气质沉稳疏离又亲和，眼神带点勾人意味。半身立绘，正面偏左（面向右方，看向主角方向）。透明背景，简洁线条，平涂配色，柔和光影，日系二次元校园风，低细节简约风格，手机游戏风。512 x 1024 px，RGBA。画风参考日系二次元插画风格，线条简洁流畅，色彩平涂柔和
+
+A18-2 战斗立绘
+
+日系二次元知性大姐姐战斗姿态立绘，25-28 岁女性音乐老师，融合玛奇玛经典外貌特征。酒红色中长发单侧麻花辫随动作飘动，齐刘海，金色细框眼镜反光，琥珀色细长眼眸锐利有神。穿着深蓝衬衫 + 高腰铅笔裙知性装扮，领口松一颗扣、袖子卷至手肘，金色音叉项链垂落，腰间细金腰带点缀。姿态极具气势 —— 一手举起指挥棒优雅指挥，另一手叉腰，侧身站姿全身可见。表情自信从容，嘴角微扬，眼神带着 "来吧，让我看看你学到了什么" 的教师威严，气质沉稳又带疏离感。面朝左方（游戏中在右侧面对主角），身旁有淡金色音符光效环绕。深蓝 + 金色 + 酒红主色调，透明背景。角色居中偏下占画布 80%。简洁线条，平涂画风，手机游戏风，竖版 512x1024，RGBA。
+英文提示词
+Anime intellectual big-sister battle stance portrait, age 25-28 female music teacher, with classic Makima's appearance features. Burgundy medium-length hair in a single side braid flowing with movement, straight bangs, gold-rimmed glasses with light reflection, slender amber eyes with sharp gaze. Wearing dark blue blouse and high-waist pencil skirt intellectual outfit, top button undone, sleeves rolled to elbows, with gold tuning fork pendant necklace and thin gold waist belt. Commanding presence — one hand elegantly raised holding conductor’s baton, other hand on hip, side stance with full body visible. Confident composed expression, slight smirk, eyes with teacher’s authority saying “show me what you’ve learned”, calm temperament with a hint of distance. Facing left (positioned on right side of battle screen facing protagonist), surrounded by faint gold musical note light effects. Main color scheme of dark blue, gold and burgundy. Transparent background, character centered-bottom occupying 80% of canvas. Clean line art, flat color style, mobile game style, vertical 512x1024, RGBA.参考图中
+【红色头发女性是本角色的事件立绘（非战斗立绘），要求是同一个人】【红色衣服男性是精英怪战斗立绘要求站姿一样】｛紫色调女生是主角，要求本角色战斗立绘面朝她｝【要求本角色战斗立绘与其他两个人的战斗立绘风格统一】
+A18-3. 音乐老师教学事件背景图（可选）
+尺寸规范： 1920 x 1080 px，不透明
+中文提示词：
+日系二次元插画风格，校园音乐教室场景。宽敞的音乐教室，黑板上画着五线谱和音符，讲台上放着节拍器和乐谱架。教室里摆放着各种乐器——钢琴、吉他架、鼓组。窗外是校园绿地，午后阳光透过百叶窗洒下条状光影。深蓝色+金色的温暖色调，学术氛围与音乐感并存。画面左侧20%留空（用于叠加角色立绘）。无人物。平涂画风，线条利落，知性温暖氛围。横屏16:9构图。
+
+A14 录音房背景图 - rest_bg.png（AI 生图提示词） 1920×1080，16:9，不透明背景，日系二次元平涂 + 动漫游戏简约简笔，校园乐队轻朋克风格，安静柔和。场景为学校录音棚 / 乐队练习室内景，柔和暗蓝色调，氛围安静专注，搭配微弱暖光点缀（录音设备指示灯、小台灯），包含隔音墙、专业录音麦克风、调音台、小沙发、乐器架、谱台等道具，细节简洁不杂乱。画面左侧预留可放置主角立绘的空间（不强制留空，灵活适配），整体色调偏暗不刺眼，适配轻小说游戏风格 —— 主角立绘在背景图层之上叠加，背景仅负责营造安静的练习氛围。
+二、BGM 提示词
+
+BPM 区间调整为普通 80-100 / 精英 100-120/Boss120-140，保留原风格 + 节奏适配核心，AI 易捕捉，同时严格区分难度层级（区间微重叠仅为过渡，实际风格 + 编排难度拉开差距）。
+C6-4. 标题画面 BGM
+Chill electronic J-Pop intro, dreamy synth pads with soft piano arpeggios, light percussion loop, atmospheric and inviting. Feels like standing backstage before a school concert — anticipation and gentle excitement. Clean production, tempo ranging 90-100 BPM, moderate and steady pace with no tempo fluctuations. Melody carried by soft synth lead with ethereal reverb. Not energetic, not sleepy — the calm before the storm. Lo-fi influenced but polished. Instrumental, with evenly spaced beats that feel relaxed but purposeful.风格标签：electronic, j-pop, chill, atmospheric, synth, lo-fi, dreamy, steady-tempo
+C6-5. 普通战斗 BGM-1（电子流行基底）
+Upbeat electronic pop rhythm game track. Clean synth lead melody over punchy four-on-the-floor kick drum. Catchy, repeating melodic hook that players can anticipate. Clear beat structure with emphasized downbeats, tempo ranging 80-100 BPM, lively but unhurried for beginner rhythm tapping. Light electric guitar riffs in the background. Build-up and drop sections that cycle every 8 bars. Feels like a fun warm-up round in a rhythm game — easy to follow, hard to get bored. Polished, modern, arcade game feel. Instrumental, with distinct beat separation for simple rhythm matching.风格标签：electronic, pop, rhythm game, synth, arcade, lively, easy-to-follow, beginner-friendly
+C6-7. 普通战斗 BGM-3（未来贝斯 / 电子律动）
+Future bass influenced rhythm game track. Bright supersaw chords with rhythmic sidechain pumping effect. Plucky synth melody over bouncy bass drops. Clap and snap percussion layers give it a modern pop feel. Melodic and accessible, not aggressive. Tempo ranging 80-100 BPM, bouncy and relaxed pace. Has that satisfying “bounce” rhythm game players love — beats are distinct but not overwhelming. Clean 4-bar intro, melodic buildup, then a feel-good drop. Bright, colorful sound palette. Instrumental, with soft punchy beats that align with slow rhythm tapping.风格标签：future bass, electronic, synth, bouncy, rhythm game, bright, beat-focused, relaxed
+C6-9. Boss 战 BGM（校赛决赛级别）
+Epic rhythm game track for school championship finals (Boss battle). Opens with a grand 8-bar piano+string intro that builds ceremony — signaling "this is the ultimate showdown of the school level". Transitions into a powerful, controlled electronic core: thunderous kick drum locked to downbeats, rich synth bass providing authoritative weight, and intricate layered percussion (glitchy snare fills + rapid hi-hat rolls) that demands full focus. Tempo ranging 120-140 BPM, the fastest in school level but controlled — precision over blind speed. Melody is regal and commanding, with sweeping synth leads that rise and fall, backed by lush piano chords for emotional depth. Mid-section breakdown strips to piano and sparse percussion, building tension before erupting into the final intense section. Difficulty comes from layered complexity and dynamic shifts, not just tempo speed. Polished, cinematic, and precisely intense. Instrumental, with dominant beats that anchor the fast tempo for stable rhythm matching.风格标签：electronic, piano, cinematic, boss battle, rhythm game, layered, authoritative, championship, precise-intense
+
+请严格控制bpm!，再生成一个小怪的和一个精英的bgm[Upbeat electronic pop rhythm game track. Clean and catchy synth lead melody over punchy four-on-the-floor kick drum. Memorable repeating melodic hook, clear beat structure with emphasized downbeats. Tempo ranging 80-100 BPM, lively but unhurried for beginner rhythm tapping. Light electric guitar riffs in the background, build-up and drop sections cycle every 8 bars. Polished modern arcade game feel, instrumental, with distinct beat separation for simple rhythm matching.
+中文
+轻快电子流行风格节奏游戏曲目，清脆抓耳的合成器主奏旋律，搭配强劲的四四拍底鼓。旋律副歌重复易记，节拍结构清晰，强拍突出。速度 80-100BPM，轻快不急促，适配新手跟拍。背景融入轻柔电吉他旋律，每 8 小节一个铺垫 - 高潮的循环。制作精致的现代街机游戏质感，纯器乐，节拍区分明显，易跟拍。][英文
+Dynamic electronic pop rock rhythm game track for elite battles. Layered rich synth arpeggios with driving steady drum pattern, warm electric guitar riffs blend with smooth synth lead to create melodic tension. Full percussion layers with tight hi-hat and snare, moderate syncopation that’s rhythmic not chaotic. Tempo ranging 100-120 BPM, brisk and energetic with non-stop melodic flow. Build-up and climax sections with progressive volume and texture, crisp mix with balanced instrument levels. Feels like facing a top school band, instrumental, with dense but clear beats for smooth rhythm tapping, rich arrangement with pleasant auditory experience.
+中文
+动感电子流行摇滚风格精英战斗节奏游戏曲目，多层丰富的合成器分解和弦搭配强劲稳定的鼓点，温暖的电吉他旋律与流畅的合成器主奏融合，营造旋律张力。打击乐层次饱满，踩镲和军鼓节奏紧凑，适度切分音让节奏更灵动而非杂乱。速度 100-120BPM，节奏轻快激昂，旋律流畅无断层。铺垫和高潮段做音量与音色的渐进式提升，混音清脆，各乐器音量均衡。营造对阵校园顶尖乐队的氛围，纯器乐，鼓点密集但清晰，易跟拍，编曲丰富且听觉体验舒适。]
+
+英文提示词
+Upbeat electronic pop rhythm game track with popping influences. Crisp, punchy beat with snappy clap and snap percussion layers, creating a satisfying popping groove. Clean synth lead melody over a tight, steady bass line, with bright electric guitar riffs adding texture. Clear beat structure with emphasized downbeats, tempo ranging 80-100 BPM, lively and bouncy for beginner rhythm tapping. Build-up and drop sections cycle every 8 bars, with a modern, polished arcade game feel. Instrumental, with distinct beat separation for simple rhythm matching, and a fun, infectious energy that feels like a school dance party.
+中文提示词
+融合 Popping 风格的轻快电子流行节奏游戏曲目。节奏清脆有力，加入短促的拍手与响指打击乐层，营造出满足感十足的 Popping 律动。干净的合成器主奏旋律搭配紧凑稳定的贝斯线条，明亮的电吉他 riff 增添层次感。节拍结构清晰，强拍突出，速度 80-100BPM，轻快有弹性，适合新手跟拍。每 8 小节一个铺垫 - 高潮循环，具有现代精致的街机游戏质感。纯器乐，节拍区分明显，易于跟拍，充满校园舞会般的欢乐感染力。
+风格标签
+electronic, pop, rhythm game, synth, popping, bouncy, lively, easy-to-follow｜电子，流行，节奏游戏，合成器，Popping，弹性律动，轻快，易跟拍
+ok,bgm已经上传，json代码【 {
+    "fileName": "小怪备用.ogg",
+    "bpm": 102,
+    "confidence": 0.9044970934166209,
+    "duration": 124.799979,
+    "wasAdjusted": false,
+    "isManuallyAdjusted": false
+  }】请更新到docs校赛bpm，人耳入场时间九秒（记得按之前处理的那样提前，延迟微调+0.55秒）】请更新bgm到一层小怪bgm池，删除原来的小怪2bgm相关文件和代码
+
+
+节拍前夜 战斗背景图AI生成提示词（优化细化版）
+统一基础规格（所有提示词通用，已嵌入）
+核心约束：日式校园动漫风格，无人物，纯场景，适配游戏战斗背景与对话背景复用；分辨率2048×1152像素，16:9横版，JPG格式，文件大小150-350KB；主体内容严格居中布局，边缘预留10%安全裁切余量（游戏内backgroundFit="cover"居中裁切）；线条清晰，色彩饱和度适配游戏UI叠加，避免过曝或过暗，细节精简不干扰战斗文字显示。
+
+1. 音乐老师 (music_teacher) — 露天小舞台
+核心要求：与现有“练习室冲突”对话背景图风格1:1统一，贴合“去附近舞台练习”的对话叙事
+日式校园动漫风格，与游戏内「练习室冲突」对话背景图（走廊场景）的线条质感、光影风格完全一致，笔触柔和，色彩通透。校园教学楼后方的露天小舞台，午后阳光明媚，阳光穿过高大的香樟树，在木质舞台地板上投下斑驳的树影。舞台为简约木质结构，中央摆放一架复古棕色旧钢琴，琴上立着黑色谱架（无乐谱），舞台边缘有轻微磨损痕迹。台下正对舞台摆着3-4排空的木质长椅，椅面有少量落叶。背景是米白色校园围墙，墙边种着低矮的绿植，远处可见教学楼的红瓦屋顶和浅蓝色窗框。地面是浅灰色水泥地，散落几片泛黄的梧桐叶，微风带动叶边微扬，营造慵懒的练习氛围。色调以温暖金黄为主，光影柔和不刺眼，整体亮度与对话背景图匹配，无强烈对比。
+输出要求：2048×1152像素，16:9横版，JPG格式，主体内容居中，边缘留出安全裁切余量，文件大小150-350KB。
+
+2. 音乐爱好者 (music_lover) — 校门口林荫道
+日式校园动漫风格，简约清爽的线条，适配游戏轻肉鸽战斗场景。日式校园正门外的林荫小路，下午放学时分（日落前1小时），天空呈现明亮的浅蓝色，靠近地平线处渐变暖橙色。两排银杏树夹道而立，树叶茂密呈翠绿色，几片银杏叶在空中缓慢飘落。路边左侧是浅灰色石凳，石凳旁立着校园公告栏（贴有模糊的社团招新海报），右侧停着2-3辆黑色自行车，车轮斜靠在路灯杆上。远处可见校园黑色铁艺校门和白色门卫亭，门卫亭窗户亮着暖黄色灯光。光线柔和偏暖，地面是浅棕色柏油路，有树影的淡淡投影，整体氛围轻松日常，无多余杂物干扰。
+输出要求：2048×1152像素，16:9横版，JPG格式，主体内容居中，边缘留出安全裁切余量，文件大小150-350KB。
+
+3. 社团新人 (amateur_singer) — 社团活动室
+日式校园动漫风格，温馨治愈的室内光影，与游戏内室内场景视觉体系统一。高中音乐社团活动室内景，黄昏时分，窗外透进柔和的橙色余晖，与天花板上暖白色日光灯的光线交织。活动室由教室改造，浅棕色木地板，墙面为米白色，墙上贴满简约的乐队海报、演出照片和彩色便签（内容模糊，避免抢镜）。左侧角落是黑色吉他架，架上放着1把木吉他和1把电吉他；右侧摆放黑色电子琴、简约鼓组（仅鼓面和镲片）和灰色音箱。窗台上放着2盆小型多肉绿植，前方白板上用马克笔写着模糊的“排练曲目”字样。整体色调以橙色余晖为主，搭配暖白色灯光，氛围青春活力且温馨，无人物，无杂乱细节。
+输出要求：2048×1152像素，16:9横版，JPG格式，主体内容居中，边缘留出安全裁切余量，文件大小150-350KB。
+
+4. 社团乐手 (street_musician) — 喷泉广场
+日式校园动漫风格，浪漫开阔的光影氛围，色彩过渡自然。校园中心的圆形喷泉广场，日落时分，天空呈现从暖橙到淡紫的渐变晚霞，云层轻薄。广场中央的喷泉正在喷水，水柱不高，水面清晰反射着晚霞的色彩，形成波光粼粼的效果。广场周围立着3-4盏复古路灯（刚亮起暖黄色灯光），路边有木质长椅和开满粉色小花的花坛。远处是图书馆的白色外墙和钟楼的黑色剪影，钟楼指针指向傍晚6点。地面是浅灰色石砖铺设，有几处积水，倒映着路灯和晚霞。几片花瓣在空中飘落，整体色调暖橙过渡到淡紫，浪漫开阔，无人物，无复杂装饰。
+输出要求：2048×1152像素，16:9横版，JPG格式，主体内容居中，边缘留出安全裁切余量，文件大小150-350KB。
+
+5. 校园歌手 (band_member) — 天台
+日式校园动漫风格，孤独热血的少年感，色彩对比柔和。校园教学楼天台，暮色降临的蓝色时刻（magic hour），天空从顶部的深靛蓝渐变到地平线的最后一抹橙光。天台四周是银灰色铁栏杆围栏，栏杆上绑着3-4条彩色丝带，被风吹得向一侧飘扬。地面是浅灰色水泥地，散落着1个空的易拉罐、几本卷边的乐谱和1个黑色拨片。远处可见城市低矮的天际线，楼宇窗户陆续亮起暖黄色灯光，天空中隐约可见2-3颗星星。整体色调以靛蓝为主，搭配地平线的微暖橙光，光影柔和，营造孤独而热血的氛围，无人物，无多余杂物。
+输出要求：2048×1152像素，16:9横版，JPG格式，主体内容居中，边缘留出安全裁切余量，文件大小150-350KB。
+
+6. 精英 (transfer_student / elite_band) — 小型演出舞台
+日式校园动漫风格，专业紧张的舞台氛围，适配游戏精英战视觉张力。校园文化节的小型室内演出舞台，无自然光，纯舞台灯光照明。舞台为黑色木质台面，边缘有银色金属包边，舞台上立着简约的黑色灯光架，紫色和深蓝色聚光灯交织，在舞台地面形成清晰的光柱。背景是黑色幕布，幕布中央挂着白色“校园音乐节”横幅，两侧点缀着彩色串灯（灯光微弱）。舞台左右两侧各放1个黑色专业音箱和1个空的乐器支架。台前是3排空的红色观众席，处于暗处。空气中有烟雾机产生的淡蓝色薄雾，在灯光下形成柔和的光柱，氛围专业且紧张，有正式比赛的压迫感。整体色调为紫蓝冷调，亮度适中，不干扰战斗UI显示。
+输出要求：2048×1152像素，16:9横版，JPG格式，主体内容居中，边缘留出安全裁切余量，文件大小150-350KB。
+
+7. Boss — 校园最强歌姬 (school_champion) — 礼堂大舞台
+日式校园动漫风格，华丽史诗的决战氛围，与游戏Boss战调性匹配。学校大礼堂的正式演出舞台，夜间演出场景。舞台中央有一束耀眼的白色追光灯，垂直打在舞台中央（无人物），周围环绕着绚烂的紫色、品红色和金色舞台灯光，灯光束向四周发散。舞台背景是巨型LED屏幕，屏幕上显示着简约的抽象音符和声波波纹图案（紫色与金色）。舞台两侧是专业级黑色音箱墙，音箱排列整齐。台下是密密麻麻的观众席，处于完全暗处，仅能看到零星的彩色荧光棒光点。舞台地面是黑色亮面材质，反射着灯光色彩，整体氛围华丽、庄严，充满最终决战的史诗感。色调以紫金为主，对比强烈但不刺眼，适配战斗文字和UI叠加。
+输出要求：2048×1152像素，16:9横版，JPG格式，主体内容居中，边缘留出安全裁切余量，文件大小150-350KB。、核心风格定义（给 AI 的统一画风参考词）
+
+基础风格：极简扁平 SVG 矢量图标，2D 单色线性设计，无渐变、无阴影、无描边以外的装饰，适合游戏内小尺寸清晰显示。
+技艺图标（黑底白边）：
+以 “音符 / 声波 / 节奏” 为核心元素，绘制为黑底白边 SVG：（类似参考图画风）
+Minimalist flat SVG vector icon, monochrome linear design, solid black background, white 2px outline only, no gradients, no shadows, no fill color, clean and sharp lines, suitable for 48x48px game UI display, consistent with the style of a white music note on a black square.
+乐器图标（白底黑边）：
+以 “xx” 为核心元素，绘制为黑底白边 SVG：（类似参考图画风）
+Minimalist flat SVG vector icon, monochrome linear design, solid white background, black 2px outline only, no gradients, no shadows, no fill color, clean and sharp lines, suitable for 48x48px game UI display, consistent with the style of a black acoustic guitar outline on a white square.1. 技艺类（黑底白边）
+以 “音符 / 声波 / 节奏” 为核心元素，重绘为黑底白边 SVG：（第一张参考图图为需要重绘的技艺，后面的参考图为画风参考）
+Redraw this [技艺名称，如：强音 / 回响 / 破音] icon as a minimalist flat SVG vector icon, monochrome linear design, solid black background, white 2px outline only, no gradients, no shadows, no fill color, clean and sharp lines, suitable for 48x48px game UI display, consistent with the style of a white music note on a black square.
+2. 乐器类（白底黑边）
+以 “乐器轮廓” 为核心元素，重绘为白底黑边 SVG：（第一张参考图图为需要重绘的乐器，后面的参考图为画风参考）
+Redraw this [乐器名称，如：电吉他 / 钢琴 / 鼓] icon as a minimalist flat SVG vector icon, monochrome linear design, solid white background, black 2px outline only, no gradients, no shadows, no fill color, clean and sharp lines, suitable for 48x48px game UI display, consistent with the style of a black acoustic guitar outline on a white square.
+
+三、十二律盘面素材提示词（2026-04-07 生成）
+
+【结构说明】每套盘面由两层组成：
+- ring（外圈）：512x512，中心透明，只有外环图案，用于独立旋转
+- core（内芯）：256x256，实心圆形，内部图案，反向旋转
+两层叠加形成完整盘面动画效果。
+
+--- 风格1: 哥特紫 (Gothic Purple) ---
+
+ring 外圈 (disk_ring_gothic_purple_20260407123217.png):
+prompt: 深紫黑色圆环，精细齿轮纹理，蒸汽朋克风格金属铆钉装饰，五线谱音符浮雕刻在环面，紫色荧光边缘发光，哥特神秘风格，中心镂空透明，仅保留外环图案，游戏UI素材风格
+
+core 内芯 (disk_core_gothic_purple_20260407123215.png):
+prompt: 深紫色实心圆盘，中心发光音叉符号图腾，同心圆波纹向外扩散，哥特式细密花纹装饰，紫色幽暗光晕，神秘深邃，游戏UI素材风格
+
+--- 风格2: 星盘金 (Astral Gold) ---
+
+ring 外圈 (disk_ring_astral_gold_20260407123343.png):
+prompt: 午夜深蓝色圆环，金色星座符号浮雕排列于环面，天文仪器精密刻度线装饰环边，金蓝交织的星盘质感，文艺复兴天文仪器风格，中心镂空透明，仅保留外环，游戏UI素材风格
+
+core 内芯 (disk_core_astral_gold_20260407123246.png):
+prompt: 深蓝色实心圆盘，中心金色太阳月亮交叠天体图案，微小星辰光点环绕，古铜色天文符号纹理，温暖金色光晕，占星术神秘美学，游戏UI素材风格
+
+--- 风格3: 黑胶唱片 (Vinyl Noir) ---
+
+ring 外圈 (disk_ring_vinyl_noir_20260407123332.png):
+prompt: 纯黑色圆环，黑胶唱片同心细纹沟槽质感，十二个位置均匀分布银白色音符标记，银色金属包边，复古唱片机风格，中心镂空透明，仅保留外环，游戏UI素材风格
+
+core 内芯 (disk_core_vinyl_noir_20260407123209.png):
+prompt: 黑色实心圆盘，中心银白色经典唱片标签设计，简约音符logo，唱片沟槽细纹质感，银白纯黑极简配色，复古音乐设备美学，游戏UI素材风格
+
+--- 风格4: 赛博霓虹 (Cyber Neon) ---
+
+ring 外圈 (disk_ring_cyber_neon_20260407123243.png):
+prompt: 深黑色圆环，霓虹青色音频均衡器柱状图案沿环排列，电路板走线纹理边缘，微小LED光点装饰，霓虹青色光晕，赛博朋克HUD科技风格，中心镂空透明，仅保留外环，游戏UI素材风格
+
+core 内芯 (disk_core_cyber_neon_20260407123247.png):
+prompt: 深黑色实心圆盘，中心霓虹青色数字音符符号，声波频谱环形图案环绕，细密电路网格纹理，冷冽霓虹青色辉光，未来科技感，游戏UI素材风格
+
+--- 生成参数 ---
+所有 ring: aspect_ratio=1:1, target_size=512x512, transparent=true
+所有 core: aspect_ratio=1:1, target_size=256x256, transparent=true
+参考图: 现有 disk_fusion_ring_blue（外圈参考）、disk_fusion_core_blue（内芯参考）

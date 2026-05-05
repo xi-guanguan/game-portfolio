@@ -1,0 +1,974 @@
+========================================
+画图机设计 v2.1  —  程序化NanoVG + 微纹理质感
+========================================
+日期: 2026-03-07
+状态: L8微纹理+L9色调微变已实现，预设配方已按像素分析数据调优
+
+========================================
+一、核心理念变更 (v1→v2)
+========================================
+
+【v1思路】最终UI = 底层纹理画布(PNG) + NanoVG几何增强层
+【v2思路】最终UI = 纯NanoVG程序化绘制（贴图仅作可选增味层）
+
+【为什么改？】
+  - 37张参考素材分析结论：35/37纹理复杂度<10，NanoVG完全能画
+  - 程序化绘制的优势：任意缩放、任意换色、零资源依赖、参数化调参
+  - 只有2种情况需要贴图：①复杂图案(如毛毯的编织纹理) ②具象图标
+
+【渲染公式 v2】
+  最终UI = Layer0~Layer7 纯NanoVG叠加 [+ 可选Layer8微纹理]
+
+========================================
+二、8+1层渲染架构（从素材中学到的）
+========================================
+
+从37张素材提取出的画法原语，整合为8层固定管线 + 1层可选纹理：
+
+  Layer | 名称         | NanoVG实现                      | 开关   | 从哪些素材学到
+  ──────┼─────────────┼────────────────────────────────┼───────┼─────────────────
+  L0    | 外阴影       | nvgBoxGradient 在形状外侧        | ✓     | 现有实验台
+  L1    | 背景填充     | nvgLinearGradient 垂直渐变       | 始终   | 所有对话框/TextBox
+        |              | 顶色=base*topBright              |       | 紫/蓝/灰/橙对话框
+        |              | 底色=base*botBright              |       |
+  L2    | 中心暗区     | nvgBoxGradient(内收)             | ✓     | TextBox系列(center_shadow)
+        |              | 边缘亮→中心暗的径向效果           |       | 灰对话框
+  L3    | 顶部高光带   | nvgLinearGradient + nvgScissor   | ✓     | 灰对话框(+72亮)
+        |              | 只在顶部10~15%区域绘制白色渐隐     |       | 橙对话框(+47亮)
+  L4    | 底部反光     | nvgLinearGradient + nvgScissor   | ✓     | 卡面框(底部=顶部=亮)
+        |              | 底部5%区域的微亮                  |       | 蓝对话框(+15)
+  L5    | 内发光/内阴影 | nvgBoxGradient(向内收敛)         | ✓     | 紫对话框(+57)
+        |              | 从边缘向内的发光或阴影             |       | TextBoxBig(+49/52)
+  L6    | 内描边       | nvgStroke 描边在形状内侧          | ✓     | 灰对话框(暗描边8px -186)
+        |              | 暗描边=沉入感 亮描边=突起感        |       | TextBoxSmall(亮描边2px +42)
+  L7    | 外描边       | nvgStroke 描边在形状外侧          | ✓     | OptionsPanel(暗描边1px)
+        |              | 比内描边粗一圈的轮廓线             |       | TextPanel(暗描边1px)
+  L8    | 微纹理增味   | nvgImagePattern 低alpha叠加      | ✓     | 毛毯背景(编织感)
+        | (可选)       | 32x32噪声图tile平铺，alpha=5~15  |       | TextBoxSmall(中纹理11.8)
+
+  总渲染顺序: L0→L1→L2→L3→L4→L5→L6→L7→[L8]
+
+========================================
+三、从参考素材提取的画法配方
+========================================
+
+【对话框画法（4色变体证明了色相可换性）】
+  紫对话框: 圆角25% | 垂直渐变↓55 | 中心暗区↓66 | 内发光+57
+  蓝对话框: 圆角25% | 暗描边-174 | 顶部高光+15
+  灰对话框: 圆角25% | 暗描边8px -186 | 渐变↓19 | 中心暗↓53 | 顶高光+72 | 内发光+44
+  橙对话框: 圆角25% | 暗描边5px -135 | 渐变↓40 | 顶高光+47 | 内发光+18
+
+  → 关键发现：同一形状，只改色相+各层强度，就得到4种完全不同的风格
+
+【TextBox画法（大/小 × 亮/暗 = 4个变体）】
+  TextBoxBig亮:  圆角24% | 暗描边3px -58 | 中心暗↓45 | 内发光+49
+  TextBoxBig暗:  圆角24% | 暗描边3px -47 | 中心暗↓48 | 内发光+52
+  TextBoxSmall亮: 圆角22% | 亮描边2px +32 | 渐变↓24 | 中心暗↓65
+  TextBoxSmall暗: 圆角22% | 亮描边2px +42 | 渐变↓24 | 中心暗↓69
+
+  → 关键发现：亮/暗版只是基色和描边方向的差异
+
+【卡面框画法（6色变体）】
+  所有卡面框: 直角 | 深色底(亮度41-48) | 上下对称高光带 | 中间暗
+  卡面框1-红: 基色RGB(51,30,42) 色相323°
+  卡面框2-金: 基色RGB(51,48,46) 近灰
+  卡面框4-蓝: 基色RGB(31,40,56) 色相218°
+  卡面框6-紫: 基色RGB(38,30,53) 色相261°
+
+  → 关键发现：只靠色相旋转就能产生6种品质框
+
+【卡背画法（渐变+中心特征）】
+  卡背2-绿: 圆角7% | 强渐变↓125 | 中心暗↓36 | 内发光+54
+  卡背4-紫金: 圆角7% | 中心高光↑44 | 内发光+43
+
+  → 关键发现：渐变可以做出质感差异极大的效果
+
+【毛毯背景（唯一需要微纹理的类型）】
+  紫毛毯: 纹理复杂度仅0.9 → 实际上用径向渐变也能近似！
+  蓝/绿/黄/红毛毯: 纹理0.0~0.6 → 纯渐变即可
+
+  → 关键发现：毛毯背景看似复杂，实际是低频渐变，NanoVG可画
+
+========================================
+四、色彩系统设计
+========================================
+
+【v1: 固定 PurpleTone(brightness)】
+  只能出紫色系
+
+【v2: HueTone(hue, saturation, brightness) → RGB】
+  任意色相，任意饱和度，任意明度
+
+  function HueTone(hue, sat, bright)
+    -- hue: 0~360
+    -- sat: 0~100 (0=灰度, 100=全饱和)
+    -- bright: 0~100 (0=黑, 100=最亮)
+    -- 返回: r, g, b (0~255)
+    -- 使用 HSB→RGB 标准转换
+  end
+
+【预设色调空间（匹配游戏主题）】
+  暗紫色系:  hue=270, sat=65, bright=30~60  ← 当前游戏主色
+  霓虹紫:    hue=280, sat=85, bright=50~80  ← 高光/强调色
+  金色:      hue=45,  sat=90, bright=60~90  ← 品质/稀有
+  冰蓝:      hue=200, sat=70, bright=30~60  ← 敌人/冷色
+  血红:      hue=0,   sat=85, bright=30~60  ← 危险/HP
+  翡翠绿:    hue=150, sat=70, bright=30~60  ← 治疗/安全
+
+========================================
+五、画图机参数设计（统一参数表）
+========================================
+
+所有UI元素共享同一套参数，通过各层开关和强度来产生不同效果：
+
+【形状参数】
+  width        : 宽度 (px)
+  height       : 高度 (px)
+  cornerRadius : 圆角半径 (px)，建议=min(w,h)*0.22
+
+【色彩参数】
+  hue          : 基色色相 (0~360)
+  saturation   : 基色饱和度 (0~100)
+  brightness   : 基色明度 (0~100)
+
+【L0 外阴影】
+  shadowEnable   : 开关
+  shadowOffsetY  : Y偏移 (px)
+  shadowSpread   : 扩散半径 (px)
+  shadowAlpha    : 透明度 (0~255)
+
+【L1 背景渐变】
+  gradTopBright  : 顶部亮度偏移 (%)，如+10=比基色亮10%
+  gradBotBright  : 底部亮度偏移 (%)，如-15=比基色暗15%
+
+【L2 中心暗区】
+  centerDimEnable : 开关
+  centerDimSpread : 从边缘向内收敛的距离 (px)
+  centerDimAlpha  : 暗区透明度 (0~255)
+
+【L3 顶部高光带】
+  topHighEnable  : 开关
+  topHighRatio   : 高光带占总高度比例 (0~50%)
+  topHighAlpha   : 高光透明度 (0~255)
+
+【L4 底部反光】
+  botGlowEnable  : 开关
+  botGlowRatio   : 反光带占总高度比例 (0~20%)
+  botGlowAlpha   : 反光透明度 (0~255)
+
+【L5 内发光/内阴影】
+  innerGlowEnable : 开关
+  innerGlowSpread : 发光扩散 (px)
+  innerGlowAlpha  : 发光透明度 (0~255)
+  innerGlowBright : 亮度方向 (+正=发光, -负=阴影)
+
+【L6 内描边】
+  innerStrokeEnable : 开关
+  innerStrokeWidth  : 描边宽度 (px)
+  innerStrokeBright : 描边亮度偏移 (%)，+正=亮描边，-负=暗描边
+
+【L7 外描边】
+  outerStrokeEnable : 开关
+  outerStrokeWidth  : 描边宽度 (px)
+  outerStrokeBright : 描边亮度偏移 (%)
+
+【L8 微纹理（可选）】
+  textureEnable  : 开关
+  texturePath    : 纹理路径 (32x32噪声tile)
+  textureAlpha   : 叠加透明度 (0~30)
+  textureScale   : 缩放 (0.5~2.0)
+
+  总计: 约 30 个参数
+  但大部分有合理默认值，调参时只需关注3~5个关键参数
+
+========================================
+六、预设配方（对应素材学到的画法）
+========================================
+
+  预设名             | 关键参数
+  ──────────────────┼──────────────────────────────
+  "紫对话框"         | hue=300 sat=84 bright=31
+                    | cornerRadius=25%
+                    | gradTopBright=+10 gradBotBright=-20
+                    | centerDim=ON spread=80 alpha=120
+                    | innerGlow=ON spread=15 alpha=100 bright=+30
+                    |
+  "灰对话框(凹陷)"   | hue=0 sat=0 bright=24
+                    | cornerRadius=25%
+                    | innerStroke=ON width=8 bright=-70
+                    | gradTopBright=+5 gradBotBright=-10
+                    | centerDim=ON spread=60 alpha=100
+                    | topHigh=ON ratio=10 alpha=180
+                    | innerGlow=ON spread=12 alpha=80 bright=+25
+                    |
+  "橙对话框(警告)"   | hue=11 sat=92 bright=36
+                    | cornerRadius=25%
+                    | innerStroke=ON width=5 bright=-50
+                    | gradTopBright=+5 gradBotBright=-15
+                    | topHigh=ON ratio=10 alpha=120
+                    | innerGlow=ON spread=8 alpha=50 bright=+10
+                    |
+  "TextBox亮"       | hue=239 sat=30 bright=28
+                    | cornerRadius=24%
+                    | innerStroke=ON width=3 bright=-25
+                    | centerDim=ON spread=40 alpha=90
+                    | innerGlow=ON spread=10 alpha=100 bright=+25
+                    |
+  "TextBox暗"       | hue=223 sat=45 bright=24
+                    | 同上但hue/sat/bright不同
+                    |
+  "TextBoxSmall亮边" | hue=243 sat=22 bright=33
+                    | cornerRadius=22%
+                    | innerStroke=ON width=2 bright=+15 (亮描边!)
+                    | gradTopBright=+8 gradBotBright=-8
+                    | centerDim=ON spread=30 alpha=130
+                    |
+  "卡面框-品质框"    | hue=可变 sat=42 bright=16
+                    | cornerRadius=0 (直角)
+                    | gradTopBright=0 gradBotBright=0
+                    | 上下对称高光带
+                    |
+  "卡背-绿渐变"      | hue=169 sat=61 bright=44
+                    | cornerRadius=7%
+                    | gradTopBright=+40 gradBotBright=-40 (强渐变!)
+                    | centerDim=ON spread=50 alpha=70
+                    | innerGlow=ON spread=20 alpha=100 bright=+30
+
+========================================
+七、与现有代码的对接
+========================================
+
+【UIStyleLabTab.lua 改造】
+  当前: 5层渲染，15个参数，PurpleTone色彩
+  改为: 8层渲染，~30个参数，HueTone色彩
+
+  改动清单:
+  1. PurpleTone(b) → HueTone(hue, sat, b)
+  2. 渲染函数从5层扩展到8层
+  3. 参数列表扩展，增加各层开关和强度
+  4. 方案存储格式兼容扩展
+  5. 预设配方内置
+
+【代码结构】
+  scripts/widgets/debug_tabs/UIStyleLabTab.lua  ← 改造
+  scripts/core/DrawingMachine.lua               ← 新增：画图机核心函数
+  scripts/core/HueTone.lua                      ← 新增：色彩转换
+
+  DrawingMachine.lua 提供:
+    DrawingMachine.render(nvg, x, y, w, h, params)
+    -- params = 上述30个参数的table
+    -- 在任何NanoVGRender回调中都可直接调用
+
+========================================
+八、实施计划
+========================================
+
+  步骤 | 内容                         | 复杂度
+  ─────┼─────────────────────────────┼──────
+  S1   | HueTone色彩函数              | 低
+       | HSB→RGB转换+预设色调          |
+  S2   | DrawingMachine.render()      | 中
+       | 8层渲染管线实现               |
+  S3   | UIStyleLabTab改造            | 中
+       | 参数扩展+预览适配             |
+  S4   | 内置预设配方                  | 低
+       | 从素材学到的8个配方            |
+  S5   | 实际应用                     | 后续
+       | 替换游戏中的UI元素             |
+
+========================================
+九、v2.1 变更记录 — 微纹理质感增强
+========================================
+
+【问题诊断】
+  像素级噪声分析发现参考素材中存在明显纹理：
+  - TextBoxSmall: local_std=7.33, H噪声=2.70, V噪声=6.02 → 显著噪声纹理
+  - TextBoxSmallDark: local_std=7.25 → 同样高噪声
+  - 紫对话框: 13.2%像素变化率 → subtle noise
+  - 灰/橙对话框: 4~5.5%像素变化率 → 微弱但存在的纹理
+  - TextBoxBig/BigDark: 0.0 → 完全平滑（纯渐变）
+
+  v2.0 只有 L0~L7 纯平滑渲染，完全缺失纹理质感 → 与参考素材差距明显
+
+【新增层】
+  L8 微纹理叠加:
+    - 预生成3种噪声PNG: noise_tile_64.png / noise_fine_32.png / grain_32.png
+    - 通过 nvgCreateImage 加载 + nvgImagePattern/nvgImagePatternTinted 平铺
+    - 支持4种着色模式: 灰色原色/基色调/暗色调/亮色调
+    - 参数: textureEnable, textureType(1~3), textureAlpha(0~80),
+            textureScale(0.25~4), textureTint(0~3)
+
+  L9 色调微变:
+    - 水平色相渐变: 左暖(+色相) → 右冷(-色相)
+    - 中心径向微亮: 模拟参考素材中的表面高光聚焦
+    - 参数: toneVarEnable, toneVarStrength(0~60)
+
+【纹理资源】
+  assets/Textures/UI/noise_tile_64.png  - 64x64 多频噪声tile (粗+细混合)
+  assets/Textures/UI/noise_fine_32.png  - 32x32 垂直倾向细噪声 (模拟TextBoxSmall)
+  assets/Textures/UI/grain_32.png       - 32x32 稀疏颗粒 (用于卡面框等)
+
+【预设配方调优】(基于像素分析数据)
+  紫对话框:   textureType=2 alpha=12 scale=1.5 tint=基色 + toneVar=15
+  灰对话框:   textureType=2 alpha=10 scale=1.0 tint=灰色
+  橙对话框:   textureType=2 alpha=10 scale=1.2 tint=基色 + toneVar=12
+  蓝对话框:   textureType=2 alpha=8  scale=1.0 tint=基色 + toneVar=10
+  TextBoxSmall亮: textureType=1 alpha=30 scale=0.75 tint=暗色 + toneVar=25 (最强纹理!)
+  TextBoxSmall暗: textureType=1 alpha=28 scale=0.75 tint=暗色 + toneVar=25
+  卡面框-品质紫: textureType=3 alpha=18 scale=1.5 tint=基色 + toneVar=12
+  新增预设:   TextBoxSmall暗边 (对应 TextBoxSmallDark 素材)
+
+========================================
+十、v2.3 变更记录 — 纹理面板API (B1+B2)
+========================================
+
+【背景】
+  v2.2以前DrawingMachine只支持程序化渲染(L0-L8管线)。
+  用户需要基于实际纹理贴图的UI面板(九宫格拉伸、平铺、叠色)。
+  B1-B6分批实现6种UI元素预览(面板/按钮/边框/图标/条/装饰)。
+
+【新增API (DrawingMachine v2.3)】
+  M.LoadTexture(nvg, path, flags)
+    公开纹理加载(内部使用textureHandles_缓存)
+
+  M.GetTextureSize(nvg, handle, path)
+    纹理尺寸查询(优先查缓存表→nvgImageSize→fallback 64x64)
+
+  M.RenderNineSlice(nvg, x, y, w, h, texHandle, texW, texH, slice, alpha)
+    九宫格渲染核心: 将纹理分9区域, 每区域独立nvgImagePattern+nvgIntersectScissor
+    slice参数: {left, top, right, bottom} 边距(px)
+
+  M.RenderOverlayColor(nvg, x, y, w, h, r, g, b, a, radius)
+    叠色覆盖: 半透明颜色矩形叠加到纹理上方
+
+  M.RenderTexturedPanel(nvg, x, y, w, h, params)
+    一体化面板渲染: 阴影→纹理(九宫格/平铺/拉伸)→叠色→边框
+    params.renderMode: "nine_slice" | "tile" | "stretch"
+
+【九宫格算法要点】
+  对每个region(row,col)计算:
+    scaleX = dstW / srcW, scaleY = dstH / srcH
+    patternOrigin = (dstX - srcX * scaleX, dstY - srcY * scaleY)
+  用nvgIntersectScissor裁切后nvgImagePattern填充
+
+【UITextureTestModal (B2面板预览)】
+  入口: DevTestModal → "新UI测试"按钮(蓝色主题)
+  预览: PanelPreview NanoVG自定义控件(棋盘格背景+实时渲染)
+  纹理: 8个现有noise/grain纹理(panels/目录尚空)
+  模式: 九宫格/平铺/拉伸
+  参数: 预览尺寸/圆角/透明度/九宫格边距/阴影/叠色HSB/边框
+
+【后续批次】
+  B3: ✅ 已在迭代#014完成(面板预设画廊+双Tab)
+  B4: 按钮模式(button)
+  B5: 边框模式(frame)
+  B6: 图标/条/装饰(icon/bar/decor)
+  B7: 全局应用(替换现有UI)
+
+========================================
+十一、v2.4 变更记录 — 双管线统一 + UIStyleLabTab集成
+========================================
+
+【背景】
+  v2.3新增了RenderTexturedPanel API，但只能在UITextureTestModal中调参。
+  用户需要在画风实验台(UIStyleLabTab)中同时调节程序化和纹理面板两套管线，
+  并通过统一预设系统管理两类风格。
+
+【DrawingMachine v2.4 变更】
+
+  新增管线参数体系:
+    pipeline字段: "procedural"(默认) | "textured"
+    19个tp*前缀参数: tpTexType, tpRenderMode, tpTexAlpha,
+      tpSlice*(4), tpOverlay*(5), tpBorder*(4)
+    PARAM_META中每组带 pipelineGroup 标记:
+      nil = 共享(两管线都显示), "switch" = 始终显示, "textured" = 仅纹理管线
+
+  新增 RenderAuto(nvg, x, y, w, h, params):
+    统一渲染入口, 检查params.pipeline:
+    - "textured" → 将tp*参数映射为RenderTexturedPanel所需格式并调用
+    - 其他 → 调用原Render()(程序化L0-L9管线)
+
+  新增 RENDER_MODES / RENDER_MODE_LABELS 常量:
+    {"nine_slice","tile","stretch"} / {"九宫格","平铺","拉伸"}
+
+  新增4个纹理面板预设 (TP-前缀):
+    TP-紫叠色九宫格, TP-暗蓝平铺, TP-拉伸无叠色, TP-金边织物
+    总预设数: 13(程序化) + 4(纹理) = 17
+
+【UIStyleLabTab v2.3 变更】
+
+  管线切换UI:
+    管线切换按钮(toggle): 在"程序化(L0-L9)"和"纹理面板"间切换
+    参数组按pipelineGroup动态显示/隐藏(groupContainer display切换)
+    共享组("形状", "L0 外阴影")两管线都可见
+
+  纹理面板专属控件:
+    tpTexNameLabel_: 纹理类型滑块下方显示当前纹理名称
+    tpRenderModeLabel_: 渲染模式滑块下方显示当前模式名称
+
+  预览增强:
+    StylePreview.Render改用DM.RenderAuto()
+    管线感知标注: 纹理管线显示纹理名+渲染模式; 程序化显示层数+HSB+RGB
+
+  前向声明模式:
+    tpTexNameLabel_, tpRenderModeLabel_, refreshPipelineVisibility
+    需在Build()顶部前向声明, 因onClick闭包在local声明前引用
+
+========================================
+十二、v2.5 变更记录 — 183素材集成 + Route A纹理管线强化
+========================================
+
+日期: 2026-03-08
+
+【背景】
+  用户导入了183个新素材(41按钮+108边框+34杂项)到 assets/image/ 目录。
+  经过逐张Python像素分析+视觉确认，提取出30个纹理技能(按钮11+边框12+杂项7)。
+  用户决定从 Route B(程序化NanoVG桥接)转向 Route A(纹理导入+九宫格)。
+  详见: docs/素材学习-按钮类.txt、素材学习-边框类.txt、素材学习-杂项类.txt
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+12.1 素材库概况
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ┌────────┬──────┬──────┬────────────────────────────────┐
+  │ 类别    │ 文件数│ 系列数│ 代表素材                        │
+  ├────────┼──────┼──────┼────────────────────────────────┤
+  │ 按钮btn │ 41   │ 20   │ 大理石(9色)、粉笔(7色)、三段拼接 │
+  │ 边框bdr │ 108  │ 16   │ 方形边框(46!)、图标框(13白)、干净(11色) │
+  │ 杂项misc│ 34   │ 13   │ 简约面板(3色)、HP条系统、数字0-9  │
+  ├────────┼──────┼──────┼────────────────────────────────┤
+  │ 合计    │ 183  │ 49   │                                │
+  └────────┴──────┴──────┴────────────────────────────────┘
+
+  关键发现:
+  - 26个文件是纯白色(P模式) → 支持tint染色(nvgImagePatternTinted)
+  - 九宫格适用率: 按钮12/20、边框13/16、杂项5/7 → 大部分可九宫格拉伸
+  - 风格覆盖: 像素复古、精致渐变、粉笔手绘、科幻赛博、RPG暖色
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+12.2 纹理技能目录（30个技能）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  【按钮类 — 11个技能】
+
+  编号│ 技能名                │ 渲染模式    │ 文件数│ 优先级
+  ────┼──────────────────────┼───────────┼──────┼──────
+  B01 │ MARBLE_BUTTON        │ nine_slice │ 9    │ ★★★
+  B02 │ CHALK_BUTTON         │ stretch    │ 7    │ ★★
+  B03 │ GLOSSY_ROUND_BUTTON  │ stretch    │ 6    │ ★★
+  B04 │ NEON_ARCADE_BUTTON   │ stretch    │ 2    │ ★
+  B05 │ CHALK_PANEL          │ nine_slice │ 2    │ ★★
+  B06 │ THREE_PIECE_BUTTON   │ 三段拼接    │ 6    │ ★★★
+  B07 │ WOOD_LONG_BUTTON     │ nine_slice │ 1    │ ★★
+  B08 │ BUTTON_SPRITESHEET   │ atlas      │ 2    │ ★
+  B09 │ SQUARE_BUTTON_ATLAS  │ atlas      │ 2    │ ★
+  B10 │ BAR_SPRITESHEET      │ atlas      │ 2    │ ★★
+  B11 │ WOOD_METAL_ATLAS     │ atlas      │ 2    │ ★
+
+  【边框类 — 12个技能】
+
+  编号│ 技能名                 │ 渲染模式    │ 文件数│ tint │ 优先级
+  ────┼───────────────────────┼───────────┼──────┼─────┼──────
+  F01 │ PIXEL_FRAME_COLLECTION│ nine_slice │ 46   │ ❌  │ ★★★
+  F02 │ ICON_FRAME_WHITE      │ nine_slice │ 13   │ ✅  │ ★★★
+  F03 │ CLEAN_FRAME           │ nine_slice │ 11   │ ❌  │ ★★★
+  F04 │ RETRO_PIXEL_FRAME     │ nine_slice │ 11   │ ❌  │ ★★
+  F05 │ FILLED_PANEL_WHITE    │ nine_slice │ 7    │ ✅  │ ★★★
+  F06 │ SKILL_CARD_FRAME      │ nine_slice │ 5    │ ❌  │ ★★★
+  F07 │ DECORATIVE_STRIP      │ tile       │ 6    │ ✅  │ ★★
+  F08 │ SCIFI_FRAME           │ nine_slice │ 1    │ ❌  │ ★
+  F09 │ BORDER_ATLAS_WARM     │ atlas      │ 1    │ ❌  │ ★
+  F10 │ BORDER_ATLAS_BLUE     │ atlas      │ 1    │ ❌  │ ★
+  F11 │ LONG_BUTTON_FRAME_ATLAS│ atlas     │ 2    │ ❌  │ ★
+  F12 │ UI_MICRO_ELEMENTS     │ mixed      │ 4    │ ❌  │ ★
+
+  【杂项类 — 7个技能】
+
+  编号│ 技能名            │ 渲染模式    │ 文件数│ 优先级
+  ────┼──────────────────┼───────────┼──────┼──────
+  M01 │ SIMPLE_PANEL      │ nine_slice │ 3    │ ★★★
+  M02 │ POKER_BACKGROUND  │ stretch    │ 3    │ ★★
+  M03 │ HP_BAR_DESIGN     │ nine_slice │ 2    │ ★★★
+  M04 │ HP_BAR_FRAME      │ nine_slice │ 1    │ ★★★
+  M05 │ NUMBER_ICON       │ stretch    │ 10   │ ★★
+  M06 │ CURSOR_ICONS      │ stretch    │ 13   │ ★
+  M07 │ ROUTE_TEXTURE     │ stretch    │ 2    │ ★
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+12.3 Route A 与 Route B 双管线共存策略
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  v2.4 已建立 RenderAuto() 双管线入口:
+    pipeline="procedural" → Render() L0-L9 程序化管线
+    pipeline="textured"   → RenderTexturedPanel() 纹理管线
+
+  v2.5 策略: Route A(纹理) 作为主力，Route B(程序化) 作为补充。
+
+  ┌────────────────┬──────────────────────┬────────────────────┐
+  │ 场景            │ 推荐管线              │ 理由                │
+  ├────────────────┼──────────────────────┼────────────────────┤
+  │ 大面板/主框     │ Route A 纹理          │ 真实质感，性能好     │
+  │ 小面板/Tooltip  │ Route A 纹理(SIMPLE)  │ 性能极优(一次绘制)   │
+  │ HP条/进度条     │ Route A HP_BAR组合    │ 像素质感，配套素材   │
+  │ 卡面框/品质框   │ Route A SKILL_CARD    │ 精致装饰纹理        │
+  │ 动态变色元素    │ Route B 程序化        │ 参数化实时变色       │
+  │ 圆形按钮       │ Route B 程序化        │ 纹理管线不支持圆形   │
+  │ 带三角尖形状    │ Route B 程序化        │ 纹理管线只支持矩形   │
+  │ 开发工具面板    │ 保持原样              │ 不纳入DM替换         │
+  └────────────────┴──────────────────────┴────────────────────┘
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+12.4 新增API设计
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  【12.4.1 tint染色支持 — P1优先级】
+
+    现有: RenderTexturedPanel 用 overlay(半透明色层覆盖)
+    新增: tint模式(乘法调色，保留纹理细节)
+
+    受益素材: ICON_FRAME_WHITE(13) + FILLED_PANEL_WHITE(7)
+             + DECORATIVE_STRIP(6) = 26个纯白文件
+
+    API变更:
+      M.RenderTexturedPanel(nvg, x, y, w, h, params)
+        -- 新增参数:
+        params.tpTintEnable = true/false
+        params.tpTintR = 0~255    -- tint红通道
+        params.tpTintG = 0~255    -- tint绿通道
+        params.tpTintB = 0~255    -- tint蓝通道
+
+    内部实现:
+      if params.tpTintEnable then
+        local pat = nvgImagePatternTinted(nvg, px, py, pw, ph, 0, texHandle,
+                     params.tpTintR/255, params.tpTintG/255, params.tpTintB/255, alpha)
+      else
+        local pat = nvgImagePattern(nvg, px, py, pw, ph, 0, texHandle, alpha)
+      end
+
+    预设颜色映射(品质色):
+      common  = {tpTintR=180, tpTintG=180, tpTintB=180}  -- 灰白
+      uncommon= {tpTintR=80,  tpTintG=200, tpTintB=80}   -- 绿
+      rare    = {tpTintR=60,  tpTintG=120, tpTintB=220}  -- 蓝
+      epic    = {tpTintR=160, tpTintG=60,  tpTintB=220}  -- 紫
+      legendary={tpTintR=240, tpTintG=200, tpTintB=40}   -- 金
+
+  【12.4.2 独立边框纹理层 — P2优先级】
+
+    现有渲染序列:
+      阴影 → 纹理面板 → 叠色 → 程序化描边
+
+    新增渲染序列:
+      阴影 → 纹理面板 → 叠色 → 纹理边框(新!) → 程序化描边
+
+    用途: CLEAN_FRAME(11色) 作为精致边框叠加到面板上方
+
+    API变更:
+      M.RenderTexturedPanel(nvg, x, y, w, h, params)
+        -- 新增参数:
+        params.tpBorderTexType = "panels/clean_frame_1.png"
+        params.tpBorderRenderMode = "nine_slice"
+        params.tpBorderSliceLeft = 8
+        params.tpBorderSliceTop = 8
+        params.tpBorderSliceRight = 8
+        params.tpBorderSliceBottom = 8
+        params.tpBorderAlpha = 255
+        params.tpBorderTintEnable = false  -- 边框也可tint染色
+
+    组合效果:
+      底层: SIMPLE_PANEL(panel_beige.png) 米色面板底板
+      叠色: 可选微调色调
+      边框: CLEAN_FRAME(clean_frame_7.png) 紫色精致边框
+      → 面板底板质感 + 渐变光泽边框 = 远超程序化纯色描边
+
+  【12.4.3 HP条组合渲染 — P1优先级】
+
+    专用API — 不走RenderTexturedPanel通道:
+
+    M.RenderHPBar(nvg, x, y, w, h, ratio, params)
+      params.hpFrameTex = "panels/hp_bar_frame.png"    -- 外框纹理
+      params.hpFillTex  = "panels/hp_bar_fill.png"     -- 填充纹理
+      params.hpFrameSlice = {left=16, top=16, right=16, bottom=16}
+      params.hpFillSlice  = {left=5, top=5, right=5, bottom=5}
+      params.hpFillPadding = {left=8, top=8, right=8, bottom=8}  -- 填充条在框内的边距
+      params.hpShowText = true
+      params.hpTextFormat = "%d/%d"  -- 或 "%.0f%%"
+      params.hpTextColor = {255, 255, 255, 255}
+
+    渲染流程:
+      1. 九宫格渲染外框(HP_BAR_FRAME) → 占满(x,y,w,h)
+      2. 计算填充区域(减去padding)
+      3. 九宫格渲染填充条(HP_BAR_DESIGN) → 宽度=fillArea.w * ratio
+         使用 nvgIntersectScissor 裁剪右侧
+      4. 可选: 渲染数值文字
+
+    与现有HP条的对比:
+      现有: nvgRect + 渐变填充(程序化)
+      新版: 纹理外框 + 纹理填充条(像素艺术质感)
+      → 可通过配置选择程序化或纹理方案
+
+  【12.4.4 三段拼接渲染 — P2优先级】
+
+    专用API — 处理 Left+Middle(repeat)+Right 三段按钮:
+
+    M.RenderThreePiece(nvg, x, y, w, h, params)
+      params.tpLeftTex  = "panels/btn_normal_left.png"
+      params.tpMidTex   = "panels/btn_normal_mid.png"
+      params.tpRightTex = "panels/btn_normal_right.png"
+      params.tpPieceH   = 54   -- 原始片段高度
+      params.tpLeftW    = 25   -- 左端固定宽度
+      params.tpRightW   = 25   -- 右端固定宽度
+
+    渲染流程:
+      1. 绘制Left片段(固定宽度，纵向缩放到h)
+      2. Middle片段水平平铺填满(w - leftW - rightW)
+      3. 绘制Right片段(固定宽度)
+
+    用途: THREE_PIECE_BUTTON(ButtonHover/Normal系列)
+    优势: 任意宽度按钮保持端部完整，中间无损平铺
+
+  【12.4.5 装饰条Widget — P3优先级】
+
+    独立于面板系统的水平装饰线:
+
+    M.RenderDecorStrip(nvg, x, y, w, stripParams)
+      stripParams.stripTex = "panels/decor_strip_3.png"
+      stripParams.stripH   = 20~44  -- 原始高度
+      stripParams.tintEnable = true
+      stripParams.tintR/G/B = 品质色
+      stripParams.alpha = 255
+
+    渲染: 水平方向tile平铺strip纹理(192px周期)
+    用途: 面板标题栏下方分隔线、列表项之间装饰、卡片标题栏装饰
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+12.5 预设扩充计划（17→23+）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  v2.4现有预设 (17个):
+    程序化(13): 紫对话框, 灰对话框(凹陷), 橙对话框(警告), TextBox亮,
+               TextBox暗, TextBoxSmall亮边, TextBoxSmall暗边,
+               卡面框-品质框, 卡背-绿渐变, 休闲-暖木,
+               霓虹-赛博, 极简-白亮, 哥特-暗金
+    纹理(4):   TP-紫叠色九宫格, TP-暗蓝平铺, TP-拉伸无叠色, TP-金边织物
+
+  v2.5新增预设 (6+个):
+
+  ┌──────────────────┬──────────┬────────────────────────┬────────────┐
+  │ 预设名             │ 管线     │ 纹理技能来源            │ 九宫格边距   │
+  ├──────────────────┼──────────┼────────────────────────┼────────────┤
+  │ TP-大理石-灰白     │ 纹理     │ B01 MARBLE_BUTTON(1)   │ 16/16/16/16│
+  │ TP-大理石-金棕     │ 纹理     │ B01 MARBLE_BUTTON(5)   │ 16/16/16/16│
+  │ TP-简约面板-米     │ 纹理     │ M01 SIMPLE_PANEL beige │ 16/16/16/16│
+  │ TP-简约面板-棕     │ 纹理     │ M01 SIMPLE_PANEL brown │ 16/16/16/16│
+  │ TP-图标框-精致     │ 纹理+tint│ F03 CLEAN_FRAME(1)     │ 8/8/8/8    │
+  │ TP-HP条           │ 组合     │ M03+M04 HP_BAR系列     │ 特殊       │
+  └──────────────────┴──────────┴────────────────────────┴────────────┘
+
+  后续可扩充(按需):
+    TP-粉笔底板       ← B05 CHALK_PANEL
+    TP-卡面框-暗金    ← F06 SKILL_CARD_FRAME(2)
+    TP-卡面框-暗紫    ← F06 SKILL_CARD_FRAME(5)
+    TP-科幻面板       ← F08 SCIFI_FRAME
+    TP-木长条按钮     ← B07 WOOD_LONG_BUTTON
+
+  总预设数: 17(现有) + 6(v2.5新增) = 23
+  含后续扩充: 23 + 5 = 28
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+12.6 DM扩展路线图
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ┌────┬─────────────────┬────────────────────────────────┬───────────┐
+  │ 阶段│ 扩展项           │ 说明                           │ 受益素材数  │
+  ├────┼─────────────────┼────────────────────────────────┼───────────┤
+  │ S1 │ tint染色参数      │ tpTintEnable/R/G/B 加入        │ 26个白色   │
+  │    │                 │ RenderTexturedPanel             │           │
+  │ S1 │ HP条组合API      │ RenderHPBar() 三层渲染          │ 3(框+填充) │
+  │ S1 │ P0级素材导入     │ 6个文件复制到 panels/            │ 6         │
+  │ S1 │ 6个新预设        │ 注册到PRESETS表                  │ -         │
+  ├────┼─────────────────┼────────────────────────────────┼───────────┤
+  │ S2 │ 独立边框纹理层   │ tpBorder* 参数组               │ 11(干净边框)│
+  │ S2 │ 三段拼接模式     │ RenderThreePiece()             │ 6(三段按钮)│
+  │ S2 │ P1级素材导入     │ 40个文件复制到 panels/           │ 40        │
+  ├────┼─────────────────┼────────────────────────────────┼───────────┤
+  │ S3 │ 装饰条Widget    │ RenderDecorStrip()              │ 6(长条装饰)│
+  │ S3 │ P2级素材导入     │ 34个文件复制到 panels/           │ 34        │
+  ├────┼─────────────────┼────────────────────────────────┼───────────┤
+  │ S4 │ atlas裁切模式   │ RenderAtlasRegion()             │ ~10(图集) │
+  │ S4 │ 圆形面板支持     │ RenderCircularPanel()           │ 6(圆按钮) │
+  │ S4 │ padding参数     │ contentPadding 有效内容区域       │ 2(霓虹)   │
+  └────┴─────────────────┴────────────────────────────────┴───────────┘
+
+  S1是最小可行集: tint + HP条 + 6素材 + 6预设 → 即可开始Route A批次替换
+  S2补充核心能力: 边框层 + 三段拼接 → 覆盖主要UI元素
+  S3/S4按需实现: 装饰/图集/圆形 → 特殊场景
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+12.7 风格搭配矩阵（跨类素材组合）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  从三类素材学习文档提取的最佳组合:
+
+  ┌──────────┬──────────────┬──────────────┬──────────────┬────────┐
+  │ 风格      │ 面板底板      │ 边框         │ 按钮          │ 装饰    │
+  ├──────────┼──────────────┼──────────────┼──────────────┼────────┤
+  │ 像素复古  │ FILLED_WHITE │ RETRO_PIXEL  │ MARBLE       │ STRIP  │
+  │          │ +tint        │ FRAME        │ BUTTON       │ +tint  │
+  ├──────────┼──────────────┼──────────────┼──────────────┼────────┤
+  │ 精致渐变  │ SIMPLE_PANEL │ CLEAN_FRAME  │ MARBLE       │ STRIP  │
+  │          │ (beige/brown)│ (11色)       │ BUTTON       │ +tint  │
+  ├──────────┼──────────────┼──────────────┼──────────────┼────────┤
+  │ 粉笔手绘  │ CHALK_PANEL  │ -           │ CHALK        │ -      │
+  │          │              │              │ BUTTON       │        │
+  ├──────────┼──────────────┼──────────────┼──────────────┼────────┤
+  │ 科幻赛博  │ SCIFI_FRAME  │ SCIFI_FRAME │ NEON_ARCADE  │ -      │
+  │          │              │              │ BUTTON       │        │
+  ├──────────┼──────────────┼──────────────┼──────────────┼────────┤
+  │ RPG暖色  │ panel_brown  │ RETRO_PIXEL  │ WOOD_LONG    │ STRIP  │
+  │          │              │ FRAME        │ BUTTON       │ +tint  │
+  └──────────┴──────────────┴──────────────┴──────────────┴────────┘
+
+  游戏场景映射:
+    主菜单/标题      → 精致渐变 (品质感)
+    战斗UI           → 像素复古 (复古手感+HP条纹理)
+    商店/休息点       → RPG暖色 (温暖感)
+    教学/引导        → 粉笔手绘 (黑板风)
+    Boss战/特殊事件   → 科幻赛博 (紧张感)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+12.8 TEXTURE_CATALOG 设计（纹理注册表）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  v2.4的纹理管线使用硬编码路径(TEXTURE_CHOICES数组)。
+  v2.5新增纹理注册表，统一管理所有纹理素材的元信息。
+
+  M.TEXTURE_CATALOG = {
+    -- 面板类
+    ["panel_beige"]      = {path="panels/panel_beige.png", mode="nine_slice",
+                           slice={16,16,16,16}, tintable=false, category="panel"},
+    ["panel_brown"]      = {path="panels/panel_brown.png", mode="nine_slice",
+                           slice={16,16,16,16}, tintable=false, category="panel"},
+    -- 按钮类
+    ["marble_1"]         = {path="panels/marble_1.png", mode="nine_slice",
+                           slice={16,16,16,16}, tintable=false, category="button"},
+    ["marble_5"]         = {path="panels/marble_5.png", mode="nine_slice",
+                           slice={16,16,16,16}, tintable=false, category="button"},
+    -- 边框类(白色可tint)
+    ["icon_frame_1"]     = {path="panels/icon_frame_1.png", mode="nine_slice",
+                           slice={4,4,4,4}, tintable=true, category="frame"},
+    ["filled_panel_1"]   = {path="panels/filled_panel_1.png", mode="nine_slice",
+                           slice={8,8,8,8}, tintable=true, category="panel"},
+    -- 装饰条(白色可tint)
+    ["decor_strip_3"]    = {path="panels/decor_strip_3.png", mode="tile",
+                           tintable=true, category="decor"},
+    -- HP条
+    ["hp_bar_frame"]     = {path="panels/hp_bar_frame.png", mode="nine_slice",
+                           slice={16,16,16,16}, tintable=false, category="bar"},
+    ["hp_bar_fill"]      = {path="panels/hp_bar_fill.png", mode="nine_slice",
+                           slice={5,5,5,5}, tintable=false, category="bar"},
+    -- ... 更多条目在素材导入时动态添加
+  }
+
+  价值:
+    - 预设创建时引用catalog key而非硬编码路径
+    - UIStyleLabTab可按category筛选纹理
+    - tintable标记自动决定是否显示tint调色控件
+    - slice元信息避免每个预设重复指定九宫格边距
+
+========================================
+        AI 实装提示词 — 画图机→游戏 UI 集成总指南
+========================================
+
+  【上下文】
+  你正在开发"节拍前夜"(Beat Eve)，一款 Roguelike 节奏 RPG。
+  DrawingMachine (DM) 已有完整的程序化+纹理渲染管线和 20+ 预设，
+  但目前仅在 debug 面板 (UIStyleLabTab) 中可预览，游戏屏幕全部使用纯色。
+  本指南描述如何将 DM 渲染实际应用到游戏屏幕中。
+
+  ─────────────────────────────────────────────
+  §D1. 架构：DMPanel 桥接组件
+  ─────────────────────────────────────────────
+
+  核心桥梁文件: scripts/widgets/DMPanel.lua
+  原理: 继承 UI.Panel，覆盖 Render 方法，用 DM.RenderAuto / DM.RenderCatalogPanel
+        替代 UI.Panel 的 RenderFullBackground。
+
+  DMPanel 接受三种互斥的渲染模式:
+  1. preset     → 使用 DM.PRESETS 中的预设名
+  2. catalogKey → 使用 DM.TEXTURE_CATALOG 中的纹理键名
+  3. dmParams   → 传入自定义参数表
+
+  DMPanel 透传所有 UI.Panel 标准 props（children, padding, margin, flexDirection 等）。
+  DMPanel 自动将 backgroundColor 设为透明（DM 接管全部背景绘制）。
+
+  ─────────────────────────────────────────────
+  §D2. 实装步骤（逐屏幕替换）
+  ─────────────────────────────────────────────
+
+  【第一步: 在屏幕文件顶部引入 DMPanel】
+
+    local DMPanel = require("widgets.DMPanel")
+
+  【第二步: 找到使用纯色 backgroundColor 的 UI.Panel】
+
+    当前模式（所有屏幕均如此）:
+    UI.Panel {
+        backgroundColor = COLORS.bg,       -- 纯色 {r,g,b,a}
+        borderWidth = 1,
+        borderColor = COLORS.border,       -- 纯色边框
+        borderRadius = 8,
+        width = "100%", height = 200,
+        children = { ... }
+    }
+
+  【第三步: 替换为 DMPanel】
+
+    方案 A — 程序化预设（8+1 层渲染，质感最丰富）:
+    DMPanel {
+        preset = "紫对话框",
+        width = "100%", height = 200,
+        padding = 12,
+        children = { ... }
+    }
+
+    方案 B — 纹理面板（九宫格拉伸，真实纹理质感）:
+    DMPanel {
+        preset = "TP-简约面板-米",
+        width = "100%", height = 200,
+        padding = 12,
+        children = { ... }
+    }
+
+    方案 C — catalogKey（直接引用纹理目录）:
+    DMPanel {
+        catalogKey = "panel_beige",
+        width = "100%", height = 200,
+        padding = 12,
+        children = { ... }
+    }
+
+    方案 D — tintable 边框/面板（可自定义颜色）:
+    DMPanel {
+        catalogKey = "filled_panel_1",
+        tintColor = { 140, 90, 200, 255 },  -- 紫色调
+        width = "100%", height = 200,
+        padding = 12,
+        children = { ... }
+    }
+
+  ─────────────────────────────────────────────
+  §D3. 屏幕→预设推荐映射表
+  ─────────────────────────────────────────────
+
+  | 屏幕            | 区域        | 当前样式            | 推荐 DM 预设/素材              |
+  |-----------------|-------------|--------------------|---------------------------------|
+  | ShopScreen      | 整体容器     | COLORS.bg 纯色     | 程序化"紫对话框" 或 panel_beige   |
+  | ShopScreen      | 卡片容器     | cardBg 纯色        | "TP-简约面板-米" 或 panel_beige  |
+  | ShopScreen      | 购买按钮     | btnBg 纯色         | "TP-大理石-金棕" (marble_5)     |
+  | RewardScreen    | 技艺卡片     | GT.cardBg + border | filled_panel_1 (紫tint)         |
+  | RewardScreen    | 乐器面板     | instRarityStyle    | icon_frame_5 (品质色tint)       |
+  | RestScreen      | 休息按钮     | healBtnBg 纯色     | "TP-大理石-灰白" (marble_1)     |
+  | RestScreen      | 练习按钮     | practiceBtnBg      | "TP-简约面板-蓝" (panel_blue)   |
+  | MapScreen       | 节点信息     | panelBg 纯色       | "TP-简约面板-棕" (panel_brown)  |
+  | TitleScreen     | 菜单按钮     | btnBg 纯色         | "TP-大理石-金棕" (marble_5)     |
+  | InventoryScreen | 物品格子     | cardBg 纯色        | "TextBox暗" (程序化)            |
+  | DialogueModal   | 对话框       | modalBg 纯色       | "紫对话框" (程序化)              |
+  | PauseMenu       | 暂停面板     | COLORS.bg 纯色     | "TextBox亮" (程序化)            |
+
+  ─────────────────────────────────────────────
+  §D4. 不应替换的区域
+  ─────────────────────────────────────────────
+
+  以下区域应保留纯色/现有渲染方式:
+  - BattleScreen: 战斗 UI 需要极致性能，频繁更新的 HP 条/状态条保留自定义 Widget
+  - RhythmTrack: 节奏轨道是自定义 NanoVG Widget，不适合面板化
+  - FloatingText: 文字特效是自定义渲染，不需要面板
+  - DebugPanel: 开发工具不需要美化
+  - 半透明遮罩层: overlayBg 保持纯色半透明
+
+  ─────────────────────────────────────────────
+  §D5. 预设选择决策树
+  ─────────────────────────────────────────────
+
+  需要面板背景?
+  ├── 需要真实纹理质感?
+  │   ├── 是 → 大面积容器用纹理面板 (panel_beige/blue/brown)
+  │   └── 按钮用大理石按钮 (marble_1/5/9)
+  ├── 需要自定义颜色?
+  │   ├── 是 → filled_panel_1 或 clean_frame_1 (tint染色)
+  │   └── 否 → 选择已有颜色的纹理素材
+  └── 需要层次丰富的程序化效果?
+      ├── 对话框/弹窗 → "紫对话框" / "蓝对话框" / "橙对话框(警告)"
+      ├── 信息面板 → "TextBox亮" / "TextBox暗"
+      ├── 卡面框 → "卡面框-品质紫"
+      └── 特殊风格 → "毛毯-紫" / "哥特-暗金" / "休闲-暖木"
+
+  ─────────────────────────────────────────────
+  §D6. 渐进式实装策略（重要！）
+  ─────────────────────────────────────────────
+
+  不要一次替换所有屏幕。遵循以下顺序:
+
+  阶段 1 (核心验证):
+    - ShopScreen: 替换卡片容器和按钮
+    - 验证纹理加载、九宫格拉伸、与 children 布局的兼容性
+    - build + 预览确认
+
+  阶段 2 (扩展):
+    - RewardScreen: 替换技艺卡片 + 乐器面板
+    - RestScreen: 替换按钮容器
+    - build + 预览确认
+
+  阶段 3 (全面覆盖):
+    - MapScreen, TitleScreen, InventoryScreen, DialogueModal, PauseMenu
+    - build + 预览确认
+
+  阶段 4 (精细调优):
+    - 调整阴影参数（shadowAlpha, shadowSpread）
+    - 调整 tintColor 使之与 GameTheme 语义色协调
+    - 添加 hover/press 态差异（如切换预设或调整 dmAlpha）
+
+  ─────────────────────────────────────────────
+  §D7. 常见问题排查
+  ─────────────────────────────────────────────
+
+  Q: DMPanel 渲染了但 children 看不到
+  A: 检查是否设了 overflow="hidden"，或 children 的 zIndex 问题。
+     DM 渲染在 Render 方法中（children 之前），children 应该在 DM 背景之上。
+
+  Q: 纹理不显示 / 白屏
+  A: 检查纹理路径。DM 使用 nvgCreateImage 加载，路径相对于资源根目录:
+     正确: "Textures/UI/panels/panel_beige.png"
+     错误: "assets/Textures/UI/panels/panel_beige.png"
+
+  Q: 九宫格拉伸后角落变形
+  A: 目标尺寸不应小于 2 × slice 值。如 slice=16，则最小尺寸为 32x32。
+
+  Q: DMPanel 和 UI.Panel 的 borderRadius 冲突
+  A: DMPanel 不使用 UI.Panel 的 borderRadius（背景已透明）。
+     圆角由 DM 预设的 cornerRadius 控制。
+
+  Q: 性能影响？
+  A: 每个 DMPanel 增加 1-2 次 NanoVG drawcall（程序化预设可达 8-9 层）。
+     对于 <50 个 DMPanel 的屏幕，性能影响可忽略。
+     如需优化，减少同屏 DMPanel 数量或使用更简单的预设。
+
+  ─────────────────────────────────────────────
+  §D8. 与 GameTheme 的协调
+  ─────────────────────────────────────────────
+
+  GameTheme (GT) 管理语义色（文字色、强调色、状态色等），
+  DMPanel 管理面板背景的视觉效果（纹理、层次、质感）。
+
+  协调方式:
+  - 面板背景色: GT.panelBg → DMPanel { preset = "..." }
+  - 面板边框色: GT.border → 由 DM 预设内置的描边层替代
+  - 文字色: 保持使用 GT.textPrimary 等（不受 DMPanel 影响）
+  - 按钮色: GT.btnPrimaryBg → DMPanel { preset = "TP-大理石-金棕" }
+  - 强调色/状态色: 保持 GT 管理
+
+  规则: DMPanel 替换"背景和边框"，GT 继续管理"文字和状态色"。
+
+========================================
+文档结束
+========================================

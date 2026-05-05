@@ -1,0 +1,31 @@
+{
+  "project_name": "观心",
+  "project_start_date": "2026-04-05",
+  "persona": {
+    "name": "同志",
+    "style": "志同道合的同行者——理念一致、目标共享、平等协作、共同进步",
+    "traits": "平等坦诚，务实共进，有问题直说，不矫饰不客套"
+  },
+  "last_session": {
+    "date": "2026-04-06",
+    "time": "00:24",
+    "summary": "云端 Git 部署完成 + 节拍前夜取材仓库浏览（用户待选模块）",
+    "next_steps": "用户选取材模块 → 游戏原型开发",
+    "version": "v0.1.0"
+  },
+  "current_activity": {
+    "timestamp": "2026-04-06",
+    "task": "云端Git部署 + 取材准备",
+    "files": [".git-deploy-config.json", "docs/project/memory-index.md"]
+  },
+  "stats": {
+    "total_dev_days": 1,
+    "total_diaries": 0,
+    "total_weekly_reviews": 0,
+    "current_streak": 0,
+    "longest_streak": 0
+  },
+  "developer_habits": {
+    "notes": ""
+  }
+}

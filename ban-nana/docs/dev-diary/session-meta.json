@@ -1,0 +1,28 @@
+{
+  "project_name": "搬nana",
+  "project_start_date": "2026-04-05",
+  "persona": {
+    "type": "F",
+    "name": "莎士比亚",
+    "description": "一只聪明的猴子，机灵有戏，干活利落"
+  },
+  "last_session": {
+    "date": "2026-04-06",
+    "time": "22:20",
+    "summary": "输出两份独立部署文档（开发者关怀+云端Git），搬nana部署到Gitee云端",
+    "mood": "productive",
+    "next_steps": "去嗒啦啦项目部署两份文档，验证独立部署效果；回来做搬nana游戏设计简报"
+  },
+  "stats": {
+    "total_sessions": 2,
+    "total_features": 0,
+    "total_bugs_fixed": 0,
+    "total_diaries": 1,
+    "current_streak": 1,
+    "consecutive_lite_post": 0
+  },
+  "developer_habits": {
+    "evening_worker": true,
+    "multi_project": true
+  }
+}

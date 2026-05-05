@@ -1,0 +1,19 @@
+{
+  "project_name": "风物之钢琴",
+  "project_start_date": "2026-03-30",
+  "current_activity": {
+    "timestamp": "2026-04-13T03:00:00",
+    "task": "设置按钮遮挡修复 + 行间距设置",
+    "files": ["scripts/main.lua"],
+    "session_id": "session-014"
+  },
+  "last_session": {
+    "date": "2026-04-13",
+    "time": "03:00",
+    "summary": "修复琴键放大后遮挡设置按钮的bug(sidebar/keyboard容器全部box-none+设置按钮zIndex=10), 新增行间距设置项(-40~50px)",
+    "next_steps": "手机端验证设置按钮点击和行间距效果",
+    "version": "v0.7.3"
+  },
+  "stats": { "total_dev_days": 4, "total_diaries": 0, "current_streak": 4, "longest_streak": 4 },
+  "developer_habits": { "notes": "连续四天开发, 夜间工作到凌晨2点+" }
+}

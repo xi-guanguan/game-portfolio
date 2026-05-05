@@ -1,0 +1,232 @@
+# 风物之钢琴 — 迭代日志
+
+## v0.7.2 (2026-04-01)
+### 主题: 移动端音频延迟优化 (A1+B1+B3)
+
+变更清单:
+- [优化] A1: onPointerDown 视觉特效延迟到下一帧 HandleUpdate 处理
+  触摸回调内只保留 PlayNote+状态标记, 减少 src:Play() 帧内阻塞
+- [优化] B1: PlayNote() 纯净化, 移除 SnowTheme.OnNotePressed()
+  改在 touch/keyboard 调用处各自调用
+- [优化] B3: SOURCE_POOL_SIZE 3→5, 缓解快速连弹声道覆盖/打断
+- [修复] 触摸防连点: onPointerDown 加 pressedNotes_ 守卫
+  与键盘路径行为一致, 防止手指触屏产生重复事件
+
+涉及文件:
+- scripts/main.lua (修改: PlayNote/onPointerDown/HandleUpdate/HandleKeyDown)
+
+设计决策:
+- 视觉延迟一帧(~16ms)换取音频帧内零阻塞, 人眼不可感知
+- 声道池 5 声道 × 21 音符 = 105 SoundSource, 在 WASM 混音器可接受范围内
+- 根因分析: WASM 单线程下 src:Play() 不立即出声, 音频混音要等帧内所有工作完成
+
+---
+
+## v0.7.0 (2026-03-31)
+### 主题: TapTap 十周年雪夜主题
+
+变更清单:
+- [新增] snow_theme.lua — 雪夜主题独立模块 (~430行)
+  - 雪夜背景图渲染 (AI 生成 4 选 1, 默认雪夜森林)
+  - 嗒啦啦冬装立绘 (左侧, 微动呼吸效果)
+  - 十周年 logo (顶部居中)
+  - 表情弹出系统 (皇室战争风格 easeOutBack 动画, 连续弹琴 15-30s 触发)
+  - 多层雪花动画 (底层30%/中层65%/顶层5%, 3种雪花类型)
+  - 弹琴联动密度波动 (非单调递增, 随机目标密度 + 平滑插值)
+  - 设置时停 (打开设置面板冻结所有动画和计时)
+- [删除] 录制按钮及全部录制功能 (recBtn/ToggleRecording/isRecording_ 等)
+- [删除] 顶栏 (topBar, 内容清空后移除)
+- [修改] UI 根面板 backgroundColor → 透明 (让 NanoVG 背景露出)
+- [修改] sidebar 背景 alpha 235 → 160 (半透明, 立绘隐约可见)
+
+涉及文件:
+- scripts/snow_theme.lua (新增)
+- scripts/main.lua (修改: 删录制/集成 SnowTheme/透明根/半透明 sidebar)
+- docs/规划/十周年雪夜主题方案.md (新增: 完整设计文档)
+
+设计决策:
+- 双 NanoVG 上下文分层: bgCtx_(renderOrder=100) 画背景+立绘+雪花中层, nvgCtx_(999995) 画装饰+顶层雪花
+- 密度波动: 不单调递增, 每 3-5s 随机重选目标密度(0.2-1.0), 15%概率来低谷, 速度弱跟随密度
+- 表情弹出: easeOutBack 弹入 + 旋转摆动衰减 + 呼吸浮动 + easeInBack 收缩弹出
+
+新增素材:
+- assets/image/bg_snow_forest_*.png (方案1)
+- assets/image/bg_snow_town_*.png (方案2)
+- assets/image/bg_snow_sky_*.png (方案3)
+- assets/image/bg_snow_bokeh_*.png (方案4)
+
+---
+
+## v0.6.6 (2026-03-31)
+### 主题: NanoVG 装饰层级 + 设置系统修复 (v0.6.2~v0.6.6 连续修复)
+
+变更清单:
+- [修复] v0.6.2 物理像素画布 — nvgBeginFrame(physW, physH, 1.0) + coords × uiScale
+- [修复] v0.6.3 装饰跟随 keyboard CSS scale — GetAbsoluteLayout 不含 scale, 手动围绕 keyboard 中心施加 kbScale
+- [修复] v0.6.4 nvgSetRenderOrder 移出 NanoVGRender 回调 — 引擎禁止渲染回调中修改 renderOrder
+- [修复] v0.6.5 paddingBottom 三处公式统一为 GetKeyboardPaddingBottom() — 解决"进来在中间一点跳底部"
+- [修复] v0.6.5 关闭设置面板时强制保存 — 防止防抖期间关闭丢失云端存档
+- [修复] v0.6.6 设置面板层级改用 nvgScissor 裁剪 — 装饰始终在 UI 之上(999995), 面板区域用 scissor 排除, 装饰透过半透明遮罩可见
+- [增强] 参数范围扩大: 大小 50-200%, 位置 -100~300, 间距 0-50
+- [增强] 新增"恢复默认设置"按钮 (重置所有参数 + 重建 UI + 立即保存)
+
+涉及文件:
+- scripts/main.lua (修改: HandleNanoVGRender/ToggleSettings/RestoreDefaults/CreateSettingsOverlay)
+
+设计决策:
+- 物理像素画布 + uiScale 转换: 与所有引擎示例一致, 避免 NanoVG 上下文间 viewport 映射差异
+- nvgScissor 裁剪 vs renderOrder 切换: renderOrder 无法区分设置面板和遮罩(同属 UI 999990), scissor 精确排除面板矩形
+- paddingBottom 三处公式不一致是典型的"多处定义同一逻辑"反模式, 用单一函数消除
+
+---
+
+## v0.6.1 (2026-03-31)
+### 主题: NanoVG 坐标系修复 + 标签 NanoVG 化 + 站酷快乐体
+
+变更清单:
+- [修复] NanoVG 坐标系对齐 UI.GetScale() — 从 `nvgBeginFrame(w/dpr, h/dpr, 1.0)` 改为 `nvgBeginFrame(w/scale, h/scale, scale)`, 装饰精确贴合琴键
+- [视觉] 音符标签改为 NanoVG 绘制 — 解决 renderOrder 999995 遮挡 UI.Label 的层级冲突
+- [视觉] 标签缩小后定位在琴键下半圆 (cy + keyR*0.35) — genshin-music 风格, 给符文让出上半部空间
+- [视觉] 音符符文向上偏移 (cy - size*0.08) 和缩小 (r=0.24→之前0.28) — 避免与标签重叠
+- [字体] 新增站酷快乐体 (ZCOOL KuaiLe) — Google Fonts 开源, 1.5MB, 用于琴键标签
+- [架构] genshin_decor.lua 新增 DrawNoteLabel() 函数
+- [清理] UI.Label 音符名设为空 (fontSize=1, color透明) — NanoVG 全权负责显示
+
+涉及文件:
+- scripts/main.lua (修改: InitNanoVG/HandleNanoVGRender/CreateNoteKey/UpdateNoteDisplay)
+- scripts/genshin_decor.lua (修改: 新增 DrawNoteLabel, DrawNoteGlyph 偏移+缩小)
+- assets/Fonts/ZCOOLKuaiLe-Regular.ttf (新增)
+
+设计决策:
+- 坐标系根因: GetAbsoluteLayout 返回 base pixels (physW/scale), 但装饰 NanoVG 用 logical pixels (physW/dpr), scale≠dpr 时位置偏移
+- 标签改 NanoVG 绘制而非调 renderOrder: 一个 NanoVG pass 中 border→glyph→label 天然解决层级
+- 保留 UpdateNoteDisplay() 空函数: 兼容设置面板回调, NanoVG 每帧读 settings_ 自动响应
+
+---
+
+## v0.6.0 (2026-03-31)
+### 主题: genshin-music 罗盘玫瑰边框 + 音符符文 (SVG→NanoVG 重建)
+
+变更清单:
+- [装饰] 新增 genshin_decor.lua 模块 — 罗盘玫瑰边框 + 音符符文绘制函数
+- [装饰] 罗盘玫瑰边框: 分析 genshinBorder.svg 几何比例 (tipR/circleR=0.844, 交界角7.83°), 用 nvgArc+nvgLineTo 重建4尖角圆弧环形状, nvgCircle+NVG_HOLE 内孔让琴键背景透出
+- [装饰] 音符符文: 分析 SvgNotes/genshin/do~ti.tsx 7种音符, 用倾斜椭圆(22°CCW)+水平横线重建, 各音符横线配置不同
+- [交互] 按下态视觉反馈: 边框从淡金(55α)→亮金(200α), 符文从暗金(40α)→白色(220α), 整体scale(0.9)
+- [架构] pressedNotes_ 状态表 — 触控onPointerDown/Up/Leave + 键盘HandleKeyDown/Up 双通道同步
+- [渲染] NanoVG renderOrder 从 999980 提升至 999995 (高于 UI 999990), 装饰覆盖于琴键上方
+
+涉及文件:
+- scripts/genshin_decor.lua (新增, ~130行)
+- scripts/main.lua (修改, 版本号+require+NanoVG渲染+事件同步)
+
+设计决策:
+- 不直接解析 SVG bezier 路径 — 分析几何比例后程序化重建, 更灵活且参数可调
+- 模块化: 装饰逻辑独立到 genshin_decor.lua, main.lua 只调用接口
+- renderOrder 高于 UI: 装饰作为最上层视觉增强, 不影响 UI 交互
+- 音符符文采用 stroke 描边而非 fill 填充, 更轻盈精致
+
+自评打分 (genshin-music 对标, 满分10):
+- UI还原度: 3.8/4 (罗盘玫瑰+音符符文已实现, 非常接近原版)
+- 特效还原度: 3.2/4 (涟漪环+罗盘玫瑰+符文变色, 缺粒子效果)
+- 规范遵守度: 2/2
+- 总分: 9.0/10
+
+---
+
+## v0.5.0 (2026-03-31)
+### 主题: UI 全面美化 + 权威钢琴音源 + 项目 UI 红线准则
+
+变更清单:
+- [UI美化] 自定义主题色注入 UI.Init (accent/primary/surface)
+- [UI美化] Slider 加大 (trackHeight=6, thumbSize=20) + 数值药丸标签 (accent色底)
+- [UI美化] 设置面板分组标题 (键盘/音量/显示) + accent色条指示器 + 分隔线
+- [UI美化] Toggle 开关自定义轨道 (44x24) + 滑块 (18px) + transition 动画
+- [UI美化] 音符显示四选一按钮组精美化 (圆角+scale反馈+激活态配色)
+- [UI清理] 侧边栏精简为单个"设置"文字按钮 (移除帮助/菜单/乐谱/主页 乱码按钮)
+- [UI清理] 移除安全区 "← 安全区 →" 标注文字 (内部处理,不显示)
+- [UI清理] 移除顶栏无功能"录制音频"按钮, 只保留录制按钮
+- [装饰] NanoVG 菱形装饰 — 独立上下文 (renderOrder=999980) 绘制旋转45°正方形+四角圆点
+- [设置] 新增「按钮间距」设置项 (buttonGap, 0-30px), 三行琴键 gap 动态更新
+- [音源] 下载 Salamander Grand Piano V3 权威采样 (CC BY 3.0, Yamaha C5, 21键 v8 力度)
+- [音源] 自动检测 PianoReal/ 目录, 优先使用权威采样, 回退到 HarmonicKey 合成
+- [准则] 创建 project-skills/ui-redline/SKILL.md — UI 红线准则 (禁用默认样式控件)
+- [配色] 背景从 #394248 加深为 #2a3037, 设置面板改为奶白 #f5f0e8 + 深褐文字
+
+涉及文件:
+- scripts/main.lua (全面重写, ~800行)
+- assets/Sounds/PianoReal/0.mp3~20.mp3 (新增, Salamander Grand Piano)
+- project-skills/ui-redline/SKILL.md (新增)
+
+设计决策:
+- genshin-music 资源无正式开源许可, 不直接复制 SVG — 用 NanoVG 重绘菱形装饰
+- 侧边栏 Unicode 图标 (⚙≡♪⌂) 在 MiSans 下显示为方框 — 全部改为中文文字
+- 独立 NanoVG 上下文避免与 UI 库冲突, renderOrder 设置低于 UI (999990)
+- Salamander Grand Piano 采用 v8 (中等)力度层, 44100Hz Joint stereo
+
+自评打分 (genshin-music 对标, 满分10):
+- UI还原度: 3.5/4 (菱形装饰已实现, 缺compass rosette)
+- 特效还原度: 3/4 (涟漪环+菱形, 缺图标变色)
+- 规范遵守度: 2/2
+- 总分: 8.5/10
+
+---
+
+## v0.4.0 (2026-03-31)
+### 主题: 横屏百分比布局 + 安全区避让 + 涟漪特效 + 云本地双层存档
+
+变更清单:
+- [布局] 顶栏录制按钮从 flex-end(右) 改为 flex-start(左)，避开右上角 400x400 TapTap 安全区
+- [布局] 设置面板从右侧滑出改为左侧滑出，关闭按钮在安全范围内
+- [布局] 按键尺寸从 6vw(36-80px) 提升到 8vw(48-100px)，手机端触摸更友好
+- [布局] 字号、间距、按钮尺寸全面放大适配手机端
+- [特效] 新增涟漪环扩展动画 (Animate keyframes, scale 0.8→1.5, 500ms easeOut)
+- [配色] 按下色从 accent(#63aea7) 改为 genshin-music HarmonicKey 按下色 #e1cba3
+- [存档] 新增 clientCloud + 本地 File 双层设置存档系统
+        - 2秒防抖保存，启动时本地文件优先 → 云端异步同步
+        - 设置项: keyboardSize/keyboardYPos/volume/noteDisplay/showKbHints
+- [存档] WASM 平台本地文件刷新丢失，云端为持久保障
+
+涉及文件:
+- scripts/main.lua (全面重写, ~630行)
+
+设计决策:
+- 安全区策略: 右上角400x400区域完全空出，所有交互UI移到左侧和中下区域
+- 存档策略: 本地文件做缓存加速启动，云端做持久化，解决WASM本地丢失问题
+- 涟漪动画参数取自 genshin-music 源码: scale(0.8)→(1.5), 500ms, cubic-bezier
+
+自评打分 (genshin-music 对标, 满分10):
+- UI还原度: 2.5/4 (结构对齐，缺SVG装饰)
+- 特效还原度: 3/4 (涟漪环已实现，缺图标变色)
+- 规范遵守度: 2/2
+- 总分: 7.5/10
+
+---
+
+## v0.3.0 (2026-03-30)
+### 主题: 全面对标 genshin-music 布局重写
+
+变更清单:
+- 底部对齐键盘 + 左侧边栏 + 顶栏完整布局
+- 3声道轮询音频池 (无Stop自然衰减，解决断裂问题)
+- genshin-music 全量设置项 (键盘大小/垂直位置/音量/音符显示/键位提示)
+- 长按过滤 keyPressed_ 状态表
+
+---
+
+## v0.2.0 (2026-03-30)
+### 主题: 基于 genshin-music 方案重写
+
+变更清单:
+- 圆形键 + 金色 HarmonicKey 主题
+- QWE 键盘映射 (匹配 genshin-music defaultGenshin)
+- 设置面板 (键盘大小 Slider)
+
+---
+
+## v0.1.0 (2026-03-30)
+### 主题: 21键钢琴 MVP
+
+变更清单:
+- HarmonicKey 音频加载 (21个MP3)
+- 3×7 键盘 UI
+- 触摸/键盘交互 + 视觉反馈

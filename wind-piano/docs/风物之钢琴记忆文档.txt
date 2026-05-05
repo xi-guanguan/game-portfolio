@@ -1,0 +1,89 @@
+# 风物之钢琴 — 项目记忆文档
+
+> AI 在每个会话开始时阅读此文件，获取项目上下文。
+
+## 1. 项目概述
+- 项目名称：风物之钢琴
+- 英文标识：wind-piano
+- 启动日期：2026-03-30
+- 当前版本：v0.6.1
+- 一句话描述：钢琴演奏模拟，类原神风物之诗琴，独立练琴应用
+- 当前阶段：功能迭代
+
+## 2. 核心系统
+
+### 2.1 音频系统
+- 音源: Salamander Grand Piano V3 (CC BY 3.0, Yamaha C5 实录, 优先) + HarmonicKey 合成 (回退)
+- 存放: assets/Sounds/PianoReal/0.mp3 ~ 20.mp3 (权威采样) + assets/Sounds/Piano/0.mp3 ~ 20.mp3 (合成)
+- 文件索引映射: 0-6=高音(C5-B5), 7-13=中音(C4-B4), 14-20=低音(C3-B3)
+- 加载策略: 优先检测 PianoReal/ 目录, 有则使用权威采样, 否则回退到 Piano/
+- 播放: 3声道轮询池 (SOURCE_POOL_SIZE=3), 不调 Stop(), 自然衰减叠加
+- 长按过滤: keyPressed_ 状态表防止重复触发
+
+### 2.2 UI 系统 (v0.5.0)
+- 框架: urhox-libs/UI (Yoga Flexbox + NanoVG) + 独立 NanoVG 上下文 (菱形装饰), UI.Scale.DEFAULT
+- 布局: 横屏, 左侧边栏(精简为单个设置按钮) + 顶栏(录制按钮) + 底部对齐键盘
+- 安全区: 右上角 400x400 px 内部处理, 不显示标注文字
+- 设置面板: 左侧滑出, 分组标题(键盘/音量/显示) + accent色条指示器
+- 配色方案 (genshin-music HarmonicKey, 深度美化):
+  - 背景 #2a3037 (更深沉), 琴键 #fff9ef, 按下 #e1cba3
+  - 琴键边框 #ddb055 (金色), 强调 #63aea7 (薄荷绿)
+  - 设置面板: 奶白底 #f5f0e8, 深褐文字 #413c34
+- 琴键: 圆形 (8vw, 48-100px clamp), 按下 scale(0.9) + #e1cba3
+- 罗盘玫瑰+音符符文+标签: NanoVG 独立上下文绘制 genshin-music 风格罗盘玫瑰边框(4尖角圆弧环) + 7种音符符文(倾斜椭圆+横线) + 音符标签(站酷快乐体), 按下态亮色+缩放
+  - v0.6.1 坐标修复: nvgBeginFrame 使用 UI.GetScale() 对齐 base pixels 坐标系
+  - v0.6.1 标签 NanoVG 化: 音符标签从 UI.Label 迁移至 NanoVG 绘制, 解决层级冲突
+  - 字体: 站酷快乐体 ZCOOLKuaiLe-Regular.ttf (Google Fonts, 1.5MB), MiSans 回退
+- 涟漪特效: 按下触发扩展环动画 (scale 0.8→1.5, 500ms, easeOut)
+- 滑块美化: trackHeight=6, thumbSize=20, 数值药丸标签(accent色底)
+- Toggle开关: 自定义轨道44x24, 滑块18px, transition动画
+- 按钮: 全部使用文字标签(避免Unicode乱码), 圆角+scale反馈动画
+- 设置项: 键盘大小(80-150%) / 垂直位置(-60~180) / 按钮间距(0-30px) / 音量(0-100) / 音符显示(唱名/音名/数字/隐藏) / 键位提示(开关)
+- UI红线: 禁止使用默认样式UI控件 (详见 project-skills/ui-redline/SKILL.md)
+
+### 2.3 输入系统
+- 触摸/鼠标: onPointerDown 即时触发播放
+- PC 键盘映射 (匹配 genshin-music defaultGenshin):
+  - Q W E R T Y U = 高音 (C5-B5)
+  - A S D F G H J = 中音 (C4-B4)
+  - Z X C V B N M = 低音 (C3-B3)
+
+### 2.4 存档系统 (v0.4.0 新增)
+- 双层架构: clientCloud (云端持久化) + File (本地缓存)
+- 云端 key: "wind_piano_settings" (clientCloud:Set/Get)
+- 本地文件: "wind_piano_settings.json" (File 读写)
+- 保存策略: 2秒防抖, 每次设置变更触发 ScheduleSave()
+- 加载策略: 启动时本地文件优先(同步) → 云端异步覆盖更新
+- WASM 注意: 本地文件刷新即丢, 云端为最终保障
+
+## 3. 当前状态
+- 阶段：功能迭代 v0.6.1
+- 最近完成：v0.6.1 NanoVG 坐标系修复 + 标签 NanoVG 化 + 站酷快乐体字体
+- 自评分数: 9.0/10 (genshin-music 对标)
+- 下一步：用户验收 v0.6.1 → 录制回放功能 → 乐谱功能 → 更多动画打磨
+
+## 4. 已知问题
+- 录制功能仅记录数据，回放/保存未实现
+
+## 5. 设计决策记录
+- [2026-03-30] 选用 HarmonicKey 音色 (而非 LeapingSpiritPiano), 更接近真实钢琴
+- [2026-03-30] 基于 scaffold-2d.lua 纯 UI 架构, 不使用 Scene/Viewport 渲染
+- [2026-03-30] 每个音符独立 SoundSource, 支持多键同时发声 (和弦)
+- [2026-03-30] v0.2.0: 全面采用 genshin-music 设计方案 (配色/圆形键/键盘映射/设置)
+- [2026-03-30] v0.3.0: 3声道轮询池, 不Stop自然衰减, 解决音频断裂问题
+- [2026-03-31] v0.4.0: 安全区避让 — 右上角400x400空出, 所有交互UI在左侧/中下
+- [2026-03-31] v0.4.0: 存档双层策略 — 本地做快速缓存, 云端做持久化
+- [2026-03-31] v0.4.0: 涟漪环参数取自 genshin-music 源码 (scale 0.8→1.5, 500ms)
+- [2026-03-31] v0.4.0: 按下色改为 #e1cba3 (genshin-music HarmonicKey clicked)
+- [2026-03-31] v0.5.0: UI红线准则 — 禁用默认样式控件, 所有UI必须美化
+- [2026-03-31] v0.5.0: 权威钢琴音源 — Salamander Grand Piano V3 (CC BY 3.0), 自动回退
+- [2026-03-31] v0.5.0: 菱形装饰 — 独立NanoVG上下文绘制, renderOrder=999980 在UI之下
+- [2026-03-31] v0.5.0: 侧边栏精简 — 只保留设置按钮(文字标签), 移除乱码Unicode图标
+- [2026-03-31] v0.5.0: 按钮间距设置 — buttonGap 0-30px, 三行琴键动态更新gap
+- [2026-03-31] v0.6.0: 罗盘玫瑰边框 — genshinBorder.svg 几何分析后 NanoVG 重建 (4尖角+圆弧环+NVG_HOLE)
+- [2026-03-31] v0.6.0: 音符符文 — 7种音符符号 (倾斜椭圆+水平横线), 按下态白色高亮
+- [2026-03-31] v0.6.0: NanoVG renderOrder 从 999980 提升至 999995, 装饰覆盖于 UI 之上
+- [2026-03-31] v0.6.0: pressedNotes_ 按下状态表 — 同步触控+键盘, NanoVG 读取做视觉反馈
+- [2026-03-31] v0.6.1: NanoVG 坐标系修复 — nvgBeginFrame 改用 UI.GetScale() (base pixels), 解决装饰与琴键脱离
+- [2026-03-31] v0.6.1: 标签 NanoVG 化 — 音符标签从 UI.Label 迁移到 NanoVG 绘制, 解决 renderOrder 层级冲突
+- [2026-03-31] v0.6.1: 站酷快乐体 — ZCOOLKuaiLe-Regular.ttf (Google Fonts), 标签字体更活泼

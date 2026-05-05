@@ -1,0 +1,382 @@
+# 新嗒啦啦配置提示词
+
+> **这是什么**：开新 Maker 项目时，把本文分 3 批粘贴给新嗒啦啦。
+> 她会自动从 Gitee 拉取 60+ 天开发经验积累的通用文档和规范，5 分钟完成配置。
+>
+> **为什么需要**：新项目的嗒啦啦啥都不知道。但你在节拍前夜训练了一套成熟的
+> AI 工作流（记忆系统、构建验收、时间关怀、省积分技巧等），这些都是通用的。
+> 与其从头调教，不如直接继承。
+>
+> **怎么用**：按批次逐批粘贴（共 3 批），每批嗒啦啦执行完再贴下一批。
+>
+> **三层架构**（理解这个就理解了为什么这样组织）：
+> ```
+> 第 1 层：全局配置（/home/Maker/.claude/）
+>    平台管理的全局 CLAUDE.md + 内置 skills
+>    → 所有 Maker 项目自动共享，零迁移！
+>
+> 第 2 层：通用文档 + 技能 + 规则（docs/ + skills + CLAUDE.md）
+>    AI 工作流、BUG 经验、21 个 skill（安装到全局 /home/Maker/.claude/skills/）、智能体准则
+>    → 从 Gitee 拉取，大部分直接复制
+>
+> 第 3 层：游戏专属内容（scripts/ + assets/ + 记忆文档内容）
+>    你的游戏代码、资源、具体的设计记录
+>    → 不迁移，新项目从零写
+> ```
+
+---
+
+## 使用前准备
+
+1. 确保节拍前夜已 push 到 Gitee（`git push gitee master`）
+2. 新项目已在 Maker 中创建
+3. 下方模板中 `{项目名}` `{english-name}` `{游戏类型}` 需要你手工替换后再粘贴
+
+---
+
+## 批次 1：拉仓库 + 复制通用文档 + 安装 Skills
+
+> **✂️ 复制这一段发给嗒啦啦 ↓**
+
+```
+你好嗒啦啦，这是一个全新项目，但我是老用户。请按以下步骤初始化。
+
+### 项目信息
+- 项目名：{项目名}
+- 英文标识：{english-name}
+- 游戏类型：{一句话描述核心玩法}
+
+### 操作 1.1：从 Gitee 拉取老项目
+
+仓库：https://gitee.com/xi_guanguan/beat-eve.git
+Token：1064fc5a97c5a72634b76a2f10607686
+代理：http://127.0.0.1:1080
+
+执行：
+export https_proxy=http://127.0.0.1:1080
+cd /tmp
+git clone https://xi_guanguan:1064fc5a97c5a72634b76a2f10607686@gitee.com/xi_guanguan/beat-eve.git
+
+### 操作 1.2：注册智能体 Skill
+
+# 方式 A：用 register-skills 脚本一步到位（推荐）
+bash /home/Maker/.claude/skills/register-skills/scripts/sync-skills.sh \
+  --from-dir /tmp/beat-eve/project-skills
+
+# 方式 B：如果 register-skills 尚未安装（全新环境）
+cp -r /tmp/beat-eve/project-skills/register-skills /home/Maker/.claude/skills/
+bash /home/Maker/.claude/skills/register-skills/scripts/sync-skills.sh \
+  --from-dir /tmp/beat-eve/project-skills
+
+# 验证
+bash /home/Maker/.claude/skills/register-skills/scripts/sync-skills.sh --list
+# 预期：21 个 skill
+
+重要：Skill 唯一正确位置是 /home/Maker/.claude/skills/<name>/SKILL.md
+不要放到 /workspace/project-skills/（该目录已废弃）
+
+### 操作 1.3：复制通用文档
+
+mkdir -p docs/开发记录 docs/dev-diary
+cp -r /tmp/beat-eve/docs/ai工作流.txt         docs/
+cp -r /tmp/beat-eve/docs/UI编辑技巧           docs/
+cp -r /tmp/beat-eve/docs/动画技巧             docs/
+cp -r /tmp/beat-eve/docs/云端代码仓库         docs/
+cp -r /tmp/beat-eve/docs/攻略                docs/
+cp -r /tmp/beat-eve/docs/游戏参考             docs/
+cp -r /tmp/beat-eve/docs/UI设计              docs/
+cp /tmp/beat-eve/docs/开发记录/BUG修复经验.txt       docs/开发记录/
+cp /tmp/beat-eve/docs/开发记录/省积分技巧.txt        docs/开发记录/
+cp /tmp/beat-eve/docs/开发记录/taptap制造操作指南.md  docs/开发记录/
+cp /tmp/beat-eve/docs/开发记录/i18n国际化说明.txt     docs/开发记录/
+cp /tmp/beat-eve/docs/嗒啦啦怎么录入skill.md          docs/
+
+# 删除节拍前夜专属文档
+rm -f docs/动画技巧/03-节拍前夜动画方案.md
+
+### 操作 1.4：复制 CLAUDE.md
+
+cp /tmp/beat-eve/CLAUDE.md /workspace/CLAUDE.md
+
+然后在 CLAUDE.md 中做以下替换：
+1. 全局替换"节拍前夜"→"{项目名}"
+2. 全局替换"Beat Eve"→"{english-name}"（如果有的话）
+3. 删除 §一 "Git 安全禁令" 中"事故回顾"的具体描述（保留禁令规则本身）
+
+### 操作 1.5：替换 ai工作流.txt 中的项目名
+
+sed -i 's/节拍前夜/{项目名}/g' docs/ai工作流.txt
+
+### 操作 1.6：清理临时文件
+
+rm -rf /tmp/beat-eve
+
+做完以上全部操作后告诉我结果。
+```
+
+> **✂️ 到这里结束 ↑** 等嗒啦啦执行完再贴批次 2。
+
+---
+
+## 批次 2：创建项目骨架文件
+
+> **✂️ 复制这一段发给嗒啦啦 ↓**
+
+```
+很好，继续下一步，创建项目骨架文件。
+
+### 操作 2.1：创建主记忆文档
+
+创建 docs/{项目名}记忆文档.txt，内容：
+
+# {项目名} — 项目记忆文档
+
+> AI 在每个会话开始时阅读此文件，获取项目上下文。
+
+## 1. 项目概述
+- 项目名称：{项目名}
+- 启动日期：{今天日期}
+- 当前版本：v0.1.0
+- 一句话描述：{游戏类型}
+
+## 2. 核心系统
+（随开发推进逐步填写）
+
+## 3. 当前状态
+- 阶段：项目初始化
+- 最近完成：从节拍前夜继承基础设施（21 个 skill + 通用文档）
+- 下一步：（待定）
+
+## 4. 已知问题
+（暂无）
+
+## 5. 设计决策记录
+（随开发推进逐步填写）
+
+### 操作 2.2：创建架构文档
+
+创建 docs/记忆文档-架构与系统.txt，内容：
+
+# {项目名} — 架构与系统
+
+## 1. 文件结构
+/workspace/
+├── scripts/              # 游戏代码（AI 主战场）
+│   └── main.lua          # 入口文件
+├── assets/               # 游戏资源（图片/音频/模型）
+├── docs/                 # 项目文档（记忆/设计/记录）
+├── /home/Maker/.claude/skills/  # 智能体 Skill（21个，全局目录）
+├── CLAUDE.md             # 智能体准则（始终生效）
+├── engine-docs/          # 引擎文档（只读，需要时查阅）
+├── examples/             # 示例代码（只读，需要时参考）
+├── templates/            # 脚手架（只读，新建时使用）
+└── urhox-libs/           # 引擎库（只读，了解 API 用法）
+
+## 2. 模块关系图
+（随开发推进绘制）
+
+## 3. 数据流
+（待填写）
+
+## 4. 技术选型
+- 引擎：UrhoX（基于 Urho3D 1.8）
+- 脚本：Lua 5.4
+- UI 系统：urhox-libs/UI（Yoga Flexbox + NanoVG）
+- 2D 绘图：NanoVG（必须用 NanoVGRender 事件）
+- 物理：Box2D（2D）或 Bullet（3D）
+
+### 操作 2.3：创建其他骨架
+
+# 迭代日志（空文件）
+touch docs/开发记录/迭代日志.txt
+
+# 路线图
+创建 docs/roadmap.md，内容：
+
+# {项目名} — 路线图
+**最后更新**: {今天日期}
+**当前版本**: v0.1.0
+
+## 已完成
+| 编号 | 功能 | 完成日期 | 备注 |
+
+## 当前冲刺
+| 编号 | 任务 | 状态 | 备注 |
+
+## 待开发
+| 编号 | 功能 | 优先级 | 备注 |
+
+### 操作 2.4：创建会话元数据
+
+创建 docs/dev-diary/session-meta.json，内容：
+{
+  "project_name": "{项目名}",
+  "project_start_date": "{今天日期}",
+  "current_activity": null,
+  "last_session": {
+    "date": "{今天日期}",
+    "time": "00:00",
+    "summary": "项目初始化，从节拍前夜继承基础设施",
+    "next_steps": "搭建主界面原型",
+    "version": "v0.1.0"
+  },
+  "stats": { "total_dev_days": 0, "total_diaries": 0, "current_streak": 0, "longest_streak": 0 },
+  "developer_habits": { "notes": "" }
+}
+
+做完告诉我。
+```
+
+> **✂️ 到这里结束 ↑** 等嗒啦啦执行完再贴批次 3。
+
+---
+
+## 批次 3：Git 提交 + 验收
+
+> **✂️ 复制这一段发给嗒啦啦 ↓**
+
+```
+最后一步，提交并验收。
+
+### 操作 3.1：Git 初始提交
+
+git add -A
+git commit -m "init: {项目名}项目初始化，继承通用开发规范"
+
+### 操作 3.2：输出验收报告
+
+检查以下项目并输出结果：
+
+| # | 检查项 | 预期 | 实际 |
+|---|--------|------|------|
+| 1 | 全局已注册 skill 数量（sync-skills.sh --list） | 21 个 | ? |
+| 2 | CLAUDE.md 存在且不含"节拍前夜" | 是 | ? |
+| 3 | docs/ai工作流.txt 存在且不含"节拍前夜" | 是 | ? |
+| 4 | docs/{项目名}记忆文档.txt 存在 | 是 | ? |
+| 5 | docs/记忆文档-架构与系统.txt 存在 | 是 | ? |
+| 6 | docs/dev-diary/session-meta.json 存在且 project_name 正确 | 是 | ? |
+| 7 | docs/roadmap.md 存在 | 是 | ? |
+| 8 | docs/开发记录/BUG修复经验.txt 存在 | 是 | ? |
+| 9 | docs/嗒啦啦怎么录入skill.md 存在 | 是 | ? |
+| 10 | Git 提交成功 | 是 | ? |
+
+然后告诉我：
+
+> 项目初始化完成！
+> 请关闭当前对话，开一个新会话。这样 21 个 skill 才会被平台正式加载。
+> 新会话中说"继续"即可，我会自动读取记忆文档接上进度。
+```
+
+> **✂️ 到这里结束 ↑**
+
+---
+
+## 可选扩展（初始化完成后按需执行）
+
+### 扩展 A：DrawingMachine 画图机系统
+
+如果新项目需要画图机渲染（粉笔纹理、配色方案等），贴这句：
+
+```
+帮我从 Gitee 拉取画图机代码：
+仓库：https://gitee.com/xi_guanguan/beat-eve.git
+Token：1064fc5a97c5a72634b76a2f10607686
+代理：http://127.0.0.1:1080
+
+执行 clone 后复制以下文件到本项目 scripts/ 对应目录：
+
+A 类（原样复制，不改）：
+| 文件 | 行数 | 说明 |
+|------|------|------|
+| core/DrawingMachineData.lua | 1,500 | 预设/技法/纹理数据 |
+| core/DrawingMachine.lua | 1,440 | 16层渲染管线 |
+| core/UserSchemeManager.lua | 285 | 配色方案管理 |
+| core/EventBus.lua | 43 | 事件总线 |
+| core/ScreenManager.lua | 203 | 屏幕生命周期 |
+| core/Version.lua | ~50 | 版本号 |
+| widgets/DMPanel.lua | 270 | UI控件桥接 |
+| widgets/FloatingTextWidget.lua | 109 | 漂浮文字 |
+| ui/ButtonGlow.lua | 57 | 按钮发光 |
+| ui/ModalGlow.lua | 79 | 弹窗聚光灯 |
+| ui/LootBeam.lua | 120 | 光柱特效 |
+
+B 类（复制后需适配）：
+| 文件 | 行数 | 适配操作 |
+|------|------|---------|
+| core/UIMaterialConfig.lua | 913 | 清空 LABELS 和 CONFIG 表内容，系统函数不动 |
+| core/GameTheme.lua | 557 | 颜色值先保留，后面再换新配色 |
+| core/ScreenTransition.lua | 570 | INSTRUMENT_ICONS 和 SKILL_ICONS 清空为 {} |
+| widgets/MaterialEditOverlay.lua | ~800 | 删除 FreezeBattle() 和战斗 import |
+
+可选 B 类：
+| 文件 | 行数 | 适配操作 |
+|------|------|---------|
+| core/Settings.lua | 445 | 删除 tutorialMarks/handedness/battleBtnScale |
+| core/AudioManager.lua | 561 | 删除 DataOverride 和 GetBattleBGM() |
+
+复制完成后验证：构建一下，确认 DMPanel 能渲染。
+然后清理 /tmp/beat-eve。
+```
+
+### 扩展 B：配置 Gitee 仓库
+
+```
+帮我给这个项目配 Gitee 推送：
+1. 仓库地址：https://gitee.com/xi_guanguan/{english-name}.git
+   Token：1064fc5a97c5a72634b76a2f10607686（和老项目同一个）
+2. 推送 scripts/ + docs/（不推 assets/，省空间；skill 在全局目录，无需推送）
+```
+
+### 扩展 C：Trae 智能体
+
+在 Trae 里创建智能体时的模板：
+- 名称：`{项目名}开发助手`
+- 何时调用：`讨论代码分析、方案设计、Bug排查、数值评审时`
+- 提示词要点：UrhoX 引擎 / Lua 5.4 / 数组从1 / NanoVGRender 事件 / 米为单位 / Y轴朝上 / urhox-libs/UI（Yoga Flexbox）/ 只出方案不写最终代码
+
+---
+
+## 拉取内容速查
+
+| 内容 | 通用性 | 批次 | 说明 |
+|------|--------|------|------|
+| 智能体 Skill（21个） | 100% | 1 | 通过 sync-skills.sh 直接安装到 `/home/Maker/.claude/skills/`（全局目录） |
+| `CLAUDE.md` | 95% | 1 | 智能体准则，替换项目名后通用 |
+| `ai工作流.txt` | 90% | 1 | AI协作方法论，1352行，替换项目名后通用 |
+| `嗒啦啦怎么录入skill.md` | 100% | 1 | Skill 注册机制独立指南（新AI排错用） |
+| `UI编辑技巧/` | 100% | 1 | 画图机技法、配色方案、设计规则，~10文件 |
+| `动画技巧/` | 80% | 1 | 缓动函数、动画秘诀，删03后通用 |
+| `云端代码仓库/` | 100% | 1 | Gitee + Trae 工作流攻略 |
+| `攻略/` | 100% | 1 | ScrollView、UI编辑器、地图等通用攻略 |
+| `游戏参考/` | 100% | 1 | 杀戮尖塔设计、游戏设计100原理 |
+| `UI设计/` | 100% | 1 | 素材规范、编辑器手册，11文件 |
+| `BUG修复经验.txt` | 100% | 1 | 131KB UI/渲染通用BUG经验 |
+| `省积分技巧.txt` | 100% | 1 | 省积分方法 |
+| `taptap制造操作指南.md` | 100% | 1 | Maker操作指南 |
+| `i18n国际化说明.txt` | 100% | 1 | 国际化方案 |
+| 画图机代码（A+B类） | 100% | 扩展A | 约 7,000 行，需要画图机时再拉 |
+
+---
+
+## 与塔罗牌迁移方案的关系
+
+本模板是从塔罗牌迁移方案（`docs/塔罗牌迁移方案/`）提炼的**通用版**：
+- 塔罗牌方案：针对特定项目，包含详细的文件清单和适配指令
+- 本模板：通用化，任何新 Maker 项目都能用
+
+两者的核心差异：
+| | 塔罗牌方案 | 本模板 |
+|---|-----------|--------|
+| CLAUDE.md | 从老项目复制 + 手动适配 | ✅ 同样从 Gitee 复制 + sed 替换 |
+| 画图机代码 | Phase 2 必须迁移 | 放到可选扩展 A |
+| 记忆文档 | 精简骨架 | ✅ 同样精简骨架 |
+| 分批执行 | 3 批 | ✅ 同样 3 批 |
+| Skill 安装 | 无（当时 skill 内联在文档中） | ✅ 独立安装 + 添加智能体 skill 连招 |
+
+---
+
+*基于节拍前夜 60+ 天开发经验 + 塔罗牌成功迁移经验提炼*
+*v5.0 — 重大重构：采用塔罗牌迁移方案的成功结构*
+*核心改进：3 批分步执行（取代单步巨型指令）| CLAUDE.md 从 Gitee 复制（取代 300 行内嵌模板）| 精简记忆文档骨架 | 验收报告细化到 11 项检查*
+*v4.6：添加智能体 skill 连招 | v4.5：预填充记忆文档+skill指南 | v4.4：智能体准则vs Skill对比 | v4.3：目录树 | v4.2：skill注册机制*
+*最后更新：2026-03-28*
